@@ -232,24 +232,6 @@ export const STATIC_PRODUCTS: Product[] = [
       v('taktouka-tomate-poivron', 'Barquette 500 g', 12, 'piece', { toConfirm: true }),
     ],
   },
-  {
-    id: 10,
-    public_id: 'salade-carottes-charmoula',
-    name: 'Salade de carottes à la charmoula',
-    slug: 'salade-carottes-charmoula',
-    category: 'salades',
-    category_id: 3,
-    taste: 'Salade cuite',
-    description: 'Carottes fondantes marinées à la charmoula : ail, cumin, coriandre et citron.',
-    ingredients: 'Carotte, ail, cumin, paprika, coriandre, persil, citron, huile d’olive.',
-    allergens: '—',
-    is_available: true,
-    images: img(10, 'salade-carottes-charmoula.jpg', 'Salade de carottes charmoula'),
-    variants: [
-      v('salade-carottes-charmoula', 'Barquette 250 g', 5.5, 'piece', { isDefault: true, toConfirm: true }),
-      v('salade-carottes-charmoula', 'Barquette 500 g', 10, 'piece', { toConfirm: true }),
-    ],
-  },
 ];
 
 export function getStaticProducts(limit?: number): Product[] {
