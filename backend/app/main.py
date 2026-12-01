@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,21 +15,12 @@ from app.api.v1.public.orders import router as public_orders_router
 from app.core.config import get_settings
 
 settings = get_settings()
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Démarrage
-    os.makedirs(settings.media_root, exist_ok=True)
-    yield
-    # Arrêt
-
+os.makedirs(settings.media_root, exist_ok=True)
 
 app = FastAPI(
     title="YEMMA API",
     description="API REST officielle de YEMMA — Cuisine marocaine authentique en Tunisie.",
     version="1.0.0",
-    lifespan=lifespan,
     docs_url="/docs" if settings.debug else None,
     redoc_url="/redoc" if settings.debug else None,
 )
@@ -44,9 +34,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Fichiers médias statiques en dev
-if os.path.exists(settings.media_root):
-    app.mount("/media", StaticFiles(directory=settings.media_root), name="media")
+app.mount("/media", StaticFiles(directory=settings.media_root), name="media")
 
 # Inclusion des routes
 app.include_router(catalog_router, prefix="/api/v1")
