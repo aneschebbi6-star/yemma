@@ -22,7 +22,7 @@ class ProductImagePublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    image_url: str
+    image_url: str | None = None
     alt_text: str | None = None
     sort_order: int = 0
     is_main: bool = False

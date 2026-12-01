@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Product, ProductVariant } from '@/types';
 import { addToCart } from '@/lib/cart';
-import { resolveMediaUrl } from '@/lib/media';
+import { resolveProductImageUrl } from '@/lib/media';
 import { API_URL } from '@/lib/api';
 import {
   ShoppingBag,
@@ -46,8 +46,8 @@ export default function ProductDetailPage() {
               null,
           );
           setSelectedImage(
-            data.images?.find((image) => image.is_main)?.image_url ||
-              data.images?.[0]?.image_url ||
+            data.images?.find((image) => image.is_main && image.image_url)?.image_url ||
+              data.images?.find((image) => image.image_url)?.image_url ||
               null,
           );
         } else {
@@ -75,7 +75,9 @@ export default function ProductDetailPage() {
       unit: selectedVariant.unit,
       unitPrice: selectedPrice,
       quantity: quantity,
-      imageUrl: resolveMediaUrl(selectedImage || product.images?.[0]?.image_url),
+      imageUrl: resolveProductImageUrl(
+        selectedImage || product.images?.find((image) => image.image_url)?.image_url,
+      ),
     });
 
     setAddedNotice(true);
@@ -112,9 +114,8 @@ export default function ProductDetailPage() {
 
   const mainImage =
     selectedImage ||
-    product.images?.find((image) => image.is_main)?.image_url ||
-    product.images?.[0]?.image_url ||
-    'https://images.unsplash.com/photo-1541518763669-27fef04b14ea?auto=format&fit=crop&w=800&q=80';
+    product.images?.find((image) => image.is_main && image.image_url)?.image_url ||
+    product.images?.find((image) => image.image_url)?.image_url;
 
   const selectedPrice = Number(
     selectedVariant?.discounted_price ?? selectedVariant?.price ?? 0,
@@ -144,7 +145,7 @@ export default function ProductDetailPage() {
         <div className="space-y-4">
           <div className="h-80 sm:h-[420px] rounded-2xl overflow-hidden bg-yemma-green/10 relative shadow-inner">
             <img
-              src={resolveMediaUrl(mainImage)}
+              src={resolveProductImageUrl(mainImage)}
               alt={product.name}
               className="w-full h-full object-cover"
             />
@@ -158,27 +159,31 @@ export default function ProductDetailPage() {
               </span>
             )}
           </div>
-          {product.images.length > 1 && (
+          {product.images.filter((image) => image.image_url).length > 1 && (
             <div className="flex flex-wrap gap-2">
-              {product.images.map((image) => (
-                <button
-                  key={image.id}
-                  type="button"
-                  onClick={() => setSelectedImage(image.image_url)}
-                  aria-label={`Afficher ${image.alt_text || product.name}`}
-                  className={`h-16 w-16 overflow-hidden rounded-lg border-2 ${
-                    mainImage === image.image_url
-                      ? 'border-yemma-gold'
-                      : 'border-transparent'
-                  }`}
-                >
-                  <img
-                    src={resolveMediaUrl(image.image_url)}
-                    alt={image.alt_text || product.name}
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              ))}
+              {product.images.map((image) => {
+                if (!image.image_url) return null;
+
+                return (
+                  <button
+                    key={image.id}
+                    type="button"
+                    onClick={() => setSelectedImage(image.image_url ?? null)}
+                    aria-label={`Afficher ${image.alt_text || product.name}`}
+                    className={`h-16 w-16 overflow-hidden rounded-lg border-2 ${
+                      mainImage === image.image_url
+                        ? 'border-yemma-gold'
+                        : 'border-transparent'
+                    }`}
+                  >
+                    <img
+                      src={resolveProductImageUrl(image.image_url)}
+                      alt={image.alt_text || product.name}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                );
+              })}
             </div>
           )}
           {product.video_url && (

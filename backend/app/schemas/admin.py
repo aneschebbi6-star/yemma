@@ -182,7 +182,7 @@ class ProductImageAdminResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    image_url: str
+    image_url: str | None = None
     alt_text: str | None
     sort_order: int
     is_main: bool

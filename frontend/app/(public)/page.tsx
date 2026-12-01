@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
-import { resolveMediaUrl } from '@/lib/media';
+import { resolveProductImageUrl } from '@/lib/media';
 import { API_URL } from '@/lib/api';
 import {
   ArrowRight,
@@ -456,10 +456,9 @@ export default function HomePage() {
               const defaultVariant =
                 product.variants.find((variant) => variant.is_default) || product.variants[0];
               const mainImage =
-                product.images.find((image) => image.is_main)?.image_url ||
-                product.images[0]?.image_url;
-              const imageUrl =
-                resolveMediaUrl(mainImage) || '/images/hero-festin-marocain.png';
+                product.images.find((image) => image.is_main && image.image_url)?.image_url ||
+                product.images.find((image) => image.image_url)?.image_url;
+              const imageUrl = resolveProductImageUrl(mainImage);
               const price = defaultVariant?.discounted_price ?? defaultVariant?.price;
               const tag = product.taste || product.category || 'Création maison';
 

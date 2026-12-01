@@ -1,3 +1,4 @@
+import logging
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.api.v1.public import catalog
 from app.core.deps import get_current_admin
 from app.db.session import Base, get_db
 from app.main import app
@@ -20,6 +22,8 @@ from app.models import (
     ProductImage,
     ProductVariant,
 )
+from app.schemas.admin import ProductImageAdminResponse
+from app.schemas.catalog import ProductListItem
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -220,6 +224,62 @@ async def test_public_catalog_respects_product_limit(product_client):
 
     assert response.status_code == 200
     assert len(response.json()) == 3
+
+
+def test_catalog_response_accepts_null_product_image_url():
+    response = ProductListItem.model_validate(
+        {
+            "id": 1,
+            "public_id": "product-public-id",
+            "name": "Produit sans image",
+            "slug": "produit-sans-image",
+            "is_available": True,
+            "images": [{"id": 1, "image_url": None}],
+            "variants": [],
+        }
+    )
+
+    assert response.images[0].image_url is None
+    admin_image = ProductImageAdminResponse.model_validate(
+        {
+            "id": 1,
+            "image_url": None,
+            "alt_text": None,
+            "sort_order": 0,
+            "is_main": True,
+        }
+    )
+    assert admin_image.image_url is None
+
+
+@pytest.mark.asyncio
+async def test_public_catalog_logs_unexpected_exception_and_reraises(monkeypatch, caplog):
+    async def fail_listing(*_args):
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(catalog, "_list_products", fail_listing)
+
+    with caplog.at_level(logging.ERROR, logger=catalog.__name__):
+        with pytest.raises(RuntimeError, match="database unavailable"):
+            await catalog.list_products(category=None, limit=None, db=None)
+
+    assert "Erreur inattendue lors du chargement du catalogue public" in caplog.text
+    assert "Traceback (most recent call last)" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_public_catalog_logs_response_validation_error(monkeypatch, caplog):
+    async def return_invalid_product(*_args):
+        return [{}]
+
+    monkeypatch.setattr(catalog, "_list_products", return_invalid_product)
+
+    with caplog.at_level(logging.ERROR, logger=catalog.__name__):
+        with pytest.raises(ValueError):
+            await catalog.list_products(category=None, limit=None, db=None)
+
+    assert "Erreur inattendue lors du chargement du catalogue public" in caplog.text
+    assert "ValidationError" in caplog.text
 
 
 @pytest.mark.asyncio

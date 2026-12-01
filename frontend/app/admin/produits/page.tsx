@@ -206,7 +206,7 @@ function draftFromProduct(product: AdminProduct): ProductDraft {
     })),
     images: product.images.map((image) => ({
       id: image.id,
-      image_url: mediaUrl(image.image_url),
+      image_url: mediaUrl(image.image_url || ''),
       alt_text: image.alt_text || '',
       sort_order: image.sort_order || 0,
       is_main: image.is_main || false,
@@ -811,7 +811,7 @@ export default function AdminProductsPage() {
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-3">
                                 <div className="h-[54px] w-[58px] shrink-0 overflow-hidden rounded-xl bg-[#FAF7F2]">
-                                  {mainImage ? (
+                                  {mainImage?.image_url ? (
                                     <img
                                       src={mediaUrl(mainImage.image_url)}
                                       alt={mainImage.alt_text || product.name}

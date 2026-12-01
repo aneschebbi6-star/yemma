@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
-import { resolveMediaUrl } from '@/lib/media';
+import { resolveProductImageUrl } from '@/lib/media';
 import { API_URL } from '@/lib/api';
 import { ArrowRight, Search, AlertCircle } from 'lucide-react';
 
@@ -148,9 +148,8 @@ export default function MenuPage() {
             );
             const displayPrice = defaultVariant?.discounted_price ?? defaultVariant?.price ?? 0;
             const mainImage =
-              p.images?.find((image) => image.is_main)?.image_url ||
-              p.images?.[0]?.image_url ||
-              'https://images.unsplash.com/photo-1541518763669-27fef04b14ea?auto=format&fit=crop&w=800&q=80';
+              p.images?.find((image) => image.is_main && image.image_url)?.image_url ||
+              p.images?.find((image) => image.image_url)?.image_url;
 
             return (
               <div
@@ -160,7 +159,7 @@ export default function MenuPage() {
                 {/* Image */}
                 <div className="h-64 bg-yemma-green/10 relative overflow-hidden">
                   <img
-                    src={resolveMediaUrl(mainImage)}
+                    src={resolveProductImageUrl(mainImage)}
                     alt={p.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                   />

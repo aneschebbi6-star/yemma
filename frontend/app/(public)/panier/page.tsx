@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CartItem } from '@/types';
-import { resolveMediaUrl } from '@/lib/media';
+import { resolveProductImageUrl } from '@/lib/media';
 import {
   getCart,
   updateCartQuantity,
@@ -90,13 +90,11 @@ export default function PanierPage() {
               className="bg-white p-5 sm:p-6 rounded-2xl border border-yemma-gold/25 shadow-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 hover:border-yemma-gold/60 transition-colors"
             >
               <div className="flex items-center space-x-4">
-                {item.imageUrl && (
-                  <img
-                    src={resolveMediaUrl(item.imageUrl)}
-                    alt={item.productName}
-                    className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-xl bg-yemma-ivory flex-shrink-0 shadow-sm"
-                  />
-                )}
+                <img
+                  src={resolveProductImageUrl(item.imageUrl)}
+                  alt={item.productName}
+                  className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-xl bg-yemma-ivory flex-shrink-0 shadow-sm"
+                />
                 <div className="space-y-1">
                   <h3 className="font-serif text-xl font-bold text-yemma-green">
                     {item.productName}

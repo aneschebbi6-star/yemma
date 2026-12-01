@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +13,8 @@ from app.db.session import get_db
 from app.models import Category, Product
 from app.schemas.catalog import CategoryPublic, ProductDetail, ProductListItem
 from app.services.pricing import discounted_unit_price
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/catalog", tags=["Catalogue public"])
 
@@ -65,8 +69,23 @@ async def list_products(
     category: str | None = Query(default=None, description="Slug de catégorie"),
     limit: int | None = Query(default=None, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-) -> list[dict]:
+) -> list[ProductListItem]:
     """Retourne les produits publiés, filtrables par catégorie et par limite."""
+    try:
+        products = await _list_products(category, limit, db)
+        return [ProductListItem.model_validate(product) for product in products]
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Erreur inattendue lors du chargement du catalogue public")
+        raise
+
+
+async def _list_products(
+    category: str | None,
+    limit: int | None,
+    db: AsyncSession,
+) -> list[dict]:
     stmt = (
         select(Product)
         .where(Product.is_published == True)  # noqa: E712

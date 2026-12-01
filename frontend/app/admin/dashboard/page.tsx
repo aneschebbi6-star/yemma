@@ -334,7 +334,7 @@ export default function AdminDashboardPage() {
                           className="flex items-center gap-3 px-4 py-3.5 transition hover:bg-[#FAF7F2] sm:px-5"
                         >
                           <span className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#FAF7F2]">
-                            {mainImage ? (
+                            {mainImage?.image_url ? (
                               <img src={mediaUrl(mainImage.image_url)} alt="" className="h-full w-full object-cover" />
                             ) : (
                               <span className="grid h-full place-items-center text-[#8C5F24]">

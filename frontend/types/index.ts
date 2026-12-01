@@ -24,7 +24,7 @@ export interface ProductVariant {
 
 export interface ProductImage {
   id: number;
-  image_url: string;
+  image_url?: string | null;
   alt_text?: string;
   sort_order?: number;
   is_main?: boolean;
