@@ -1,53 +1,26 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { API_URL } from '@/lib/api';
+import { STATIC_PRODUCTS, hasPriceToConfirm } from '@/lib/catalog';
 import { ArrowRight, Search, AlertCircle } from 'lucide-react';
 
 const CATEGORY_FILTERS = [
   { value: 'all', label: 'Tous les produits' },
-  { value: 'snacks', label: 'Snacks' },
-  { value: 'plat', label: 'Plats' },
-  { value: 'dessert', label: 'Desserts' },
-  { value: 'packs', label: 'Packs' },
+  { value: 'msemen', label: 'Msemen' },
+  { value: 'specialites-marocaines', label: 'Spécialités marocaines' },
 ] as const;
 
 type CategoryFilter = (typeof CATEGORY_FILTERS)[number]['value'];
 
 export default function MenuPage() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const products: Product[] = STATIC_PRODUCTS;
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      try {
-        setLoadError(null);
-        const prodsRes = await fetch(`${API_URL}/catalog/products`);
-        if (prodsRes.ok) {
-          const prodsData = await prodsRes.json();
-          setProducts(prodsData);
-        } else {
-          setProducts([]);
-          setLoadError('Le menu ne peut pas être chargé pour le moment.');
-        }
-      } catch (err) {
-        console.error('Erreur chargement menu', err);
-        setProducts([]);
-        setLoadError('Le menu ne peut pas être chargé pour le moment.');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
-  }, []);
+  const loading = false;
+  const loadError: string | null = null;
 
   const filteredProducts = products.filter((p) => {
     if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
@@ -146,7 +119,9 @@ export default function MenuPage() {
             const availableVariants = p.variants.filter(
               (variant) => variant.is_available && variant.in_stock !== false,
             );
-            const displayPrice = defaultVariant?.discounted_price ?? defaultVariant?.price ?? 0;
+            const displayPrice = Math.min(
+              ...p.variants.map((variant) => variant.discounted_price ?? variant.price),
+            );
             const mainImage =
               p.images?.find((image) => image.is_main && image.image_url)?.image_url ||
               p.images?.find((image) => image.image_url)?.image_url;
@@ -166,6 +141,11 @@ export default function MenuPage() {
                   {(!p.is_available || availableVariants.length === 0) && (
                     <span className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex items-center justify-center text-white text-xs font-bold tracking-widest uppercase px-4 text-center">
                       Momentanément indisponible
+                    </span>
+                  )}
+                  {hasPriceToConfirm(p) && (
+                    <span className="absolute top-3 right-3 bg-yemma-terracotta/90 text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm">
+                      Prix à confirmer
                     </span>
                   )}
                   {p.variants && p.variants.length > 1 && (
@@ -189,7 +169,7 @@ export default function MenuPage() {
                   <div className="pt-4 border-t border-yemma-ivory-dark flex items-center justify-between">
                     <div>
                       <span className="text-[10px] uppercase tracking-wider text-yemma-dark/50 block font-light">
-                        Variante par défaut
+                        {p.variants.length > 1 ? 'À partir de' : 'Prix'}
                       </span>
                       <span className="text-lg font-bold text-yemma-terracotta">
                         {Number(displayPrice).toFixed(3)}{' '}

@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { API_URL } from '@/lib/api';
+import { getSignatureProducts } from '@/lib/catalog';
 import {
   ArrowRight,
   Clock,
@@ -25,57 +25,9 @@ export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(true);
-  const [signatures, setSignatures] = useState<Product[]>([]);
-  const [signaturesLoading, setSignaturesLoading] = useState(true);
-  const [signaturesError, setSignaturesError] = useState('');
-  const apiUrl = API_URL;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let timedOut = false;
-    let disposed = false;
-    const timeoutId = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 65_000);
-
-    const loadSignatures = async () => {
-      try {
-        const response = await fetch(`${apiUrl}/catalog/products?limit=3`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`Impossible de charger les créations (HTTP ${response.status}).`);
-        }
-        const products = (await response.json()) as Product[];
-        setSignatures(products.slice(0, 3));
-      } catch (reason) {
-        if (disposed) return;
-        if (timedOut) {
-          setSignaturesError(
-            'Le serveur met trop de temps à répondre (plus de 65 secondes). Réessaie dans un instant.',
-          );
-        } else if (reason instanceof TypeError) {
-          setSignaturesError(
-            'Impossible de joindre l’API. Vérifie que le serveur Render est disponible et que son accès CORS est configuré.',
-          );
-        } else {
-          setSignaturesError(
-            reason instanceof Error ? reason.message : 'Impossible de charger les créations.',
-          );
-        }
-      } finally {
-        window.clearTimeout(timeoutId);
-        if (!disposed) setSignaturesLoading(false);
-      }
-    };
-    void loadSignatures();
-    return () => {
-      disposed = true;
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [apiUrl]);
+  const signatures: Product[] = getSignatureProducts();
+  const signaturesLoading = false;
+  const signaturesError = '';
 
   const togglePlay = () => {
     if (!videoRef.current) return;

@@ -20,6 +20,8 @@ export interface ProductVariant {
   track_stock?: boolean;
   in_stock?: boolean;
   discounted_price?: number;
+  /** Prix estimé ou historique, à valider */
+  price_to_confirm?: boolean;
 }
 
 export interface ProductImage {
@@ -45,6 +47,8 @@ export interface Product {
   preorder_delay_days?: number | null;
   is_available: boolean;
   category_id?: number;
+  /** Image provisoire (photo la plus proche), à remplacer */
+  image_to_confirm?: boolean;
   images: ProductImage[];
   variants: ProductVariant[];
 }

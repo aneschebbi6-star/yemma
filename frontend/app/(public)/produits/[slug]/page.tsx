@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Product, ProductVariant } from '@/types';
 import { addToCart } from '@/lib/cart';
 import { resolveProductImageUrl } from '@/lib/media';
-import { API_URL } from '@/lib/api';
+import { getStaticProductBySlug } from '@/lib/catalog';
 import {
   ShoppingBag,
   ArrowLeft,
@@ -21,48 +21,23 @@ export default function ProductDetailPage() {
   const params = useParams();
   const slug = params?.slug as string;
 
-  const [product, setProduct] = useState<Product | null>(null);
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const product: Product | null = slug ? getStaticProductBySlug(slug) : null;
+  const orderableVariants =
+    product?.variants.filter((variant) => variant.is_available && variant.in_stock !== false) ?? [];
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
+    orderableVariants.find((variant) => variant.is_default) ||
+      orderableVariants[0] ||
+      product?.variants[0] ||
+      null,
+  );
+  const [selectedImage, setSelectedImage] = useState<string | null>(
+    product?.images?.find((image) => image.is_main && image.image_url)?.image_url ||
+      product?.images?.find((image) => image.image_url)?.image_url ||
+      null,
+  );
   const [quantity, setQuantity] = useState<number>(1);
   const [addedNotice, setAddedNotice] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(true);
-
-  useEffect(() => {
-    async function fetchProduct() {
-      if (!slug) return;
-      try {
-        const res = await fetch(`${API_URL}/catalog/products/${slug}`);
-        if (res.ok) {
-          const data: Product = await res.json();
-          setProduct(data);
-          const orderableVariants = data.variants.filter(
-            (variant) => variant.is_available && variant.in_stock !== false,
-          );
-          setSelectedVariant(
-            orderableVariants.find((variant) => variant.is_default) ||
-              orderableVariants[0] ||
-              data.variants[0] ||
-              null,
-          );
-          setSelectedImage(
-            data.images?.find((image) => image.is_main && image.image_url)?.image_url ||
-              data.images?.find((image) => image.image_url)?.image_url ||
-              null,
-          );
-        } else {
-          setProduct(null);
-        }
-      } catch (e) {
-        console.error(e);
-        setProduct(null);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchProduct();
-  }, [slug]);
+  const loading = false;
 
   const handleAddToCart = () => {
     if (!product || !selectedVariant) return;
@@ -186,6 +161,11 @@ export default function ProductDetailPage() {
               })}
             </div>
           )}
+          {product.image_to_confirm && (
+            <p className="text-[11px] text-yemma-dark/60 italic">
+              Photo indicative, à confirmer.
+            </p>
+          )}
           {product.video_url && (
             <a
               href={product.video_url}
@@ -278,6 +258,11 @@ export default function ProductDetailPage() {
                           {Number(v.price).toFixed(3)} TND
                         </span>
                       ) : null}
+                      {v.price_to_confirm && (
+                        <span className="block text-[10px] font-semibold text-yemma-terracotta/80">
+                          Prix à confirmer
+                        </span>
+                      )}
                       {v.track_stock && (
                         <span className="block text-[10px] text-yemma-dark/60">
                           {v.in_stock ? `${v.stock_quantity} en stock` : 'Épuisé'}
