@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import YemmaLogo from '@/components/YemmaLogo';
 import { AdminProduct } from '@/types';
+import { API_ORIGIN, API_URL } from '@/lib/api';
 
 type OrderStatus =
   | 'pending'
@@ -87,8 +88,6 @@ type OrderDraft = {
   items: OrderItemDraft[];
 };
 
-const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
-const apiRoot = apiUrl.replace(/\/api\/v1$/, '');
 const orderStatuses: { value: OrderStatus; label: string }[] = [
   { value: 'pending', label: 'En attente' },
   { value: 'confirmed', label: 'Confirmée' },
@@ -186,9 +185,9 @@ export default function AdminOrdersPage() {
 
   const refreshOrders = useCallback(async (authToken: string) => {
     const [orderList, productList, deliveryZones] = await Promise.all([
-      request<AdminOrder[]>(`${apiUrl}/admin/orders`, authToken),
-      request<AdminProduct[]>(`${apiRoot}/api/products`, authToken),
-      request<DeliveryZone[]>(`${apiUrl}/admin/delivery-zones`, authToken),
+      request<AdminOrder[]>(`${API_URL}/admin/orders`, authToken),
+      request<AdminProduct[]>(`${API_ORIGIN}/api/products`, authToken),
+      request<DeliveryZone[]>(`${API_URL}/admin/delivery-zones`, authToken),
     ]);
     setOrders(orderList);
     setProducts(productList);
@@ -309,8 +308,8 @@ export default function AdminOrdersPage() {
       };
       await request<AdminOrder>(
         editing
-          ? `${apiUrl}/admin/orders/${editing.id}`
-          : `${apiUrl}/admin/orders`,
+          ? `${API_URL}/admin/orders/${editing.id}`
+          : `${API_URL}/admin/orders`,
         token,
         {
           method: editing ? 'PUT' : 'POST',
@@ -334,7 +333,7 @@ export default function AdminOrdersPage() {
     setError('');
     setNotice('');
     try {
-      await request<void>(`${apiUrl}/admin/orders/${order.id}`, token, { method: 'DELETE' });
+      await request<void>(`${API_URL}/admin/orders/${order.id}`, token, { method: 'DELETE' });
       await refreshOrders(token);
       setNotice(`La commande ${order.order_number} a été supprimée.`);
     } catch (reason) {

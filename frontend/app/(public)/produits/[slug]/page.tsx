@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { Product, ProductVariant } from '@/types';
 import { addToCart } from '@/lib/cart';
 import { resolveMediaUrl } from '@/lib/media';
+import { API_URL } from '@/lib/api';
 import {
   ShoppingBag,
   ArrowLeft,
@@ -27,13 +28,11 @@ export default function ProductDetailPage() {
   const [addedNotice, setAddedNotice] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-
   useEffect(() => {
     async function fetchProduct() {
       if (!slug) return;
       try {
-        const res = await fetch(`${apiUrl}/catalog/products/${slug}`);
+        const res = await fetch(`${API_URL}/catalog/products/${slug}`);
         if (res.ok) {
           const data: Product = await res.json();
           setProduct(data);
@@ -63,7 +62,7 @@ export default function ProductDetailPage() {
     }
 
     fetchProduct();
-  }, [slug, apiUrl]);
+  }, [slug]);
 
   const handleAddToCart = () => {
     if (!product || !selectedVariant) return;

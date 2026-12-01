@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CartItem, DeliveryZone } from '@/types';
 import { getCart, clearCart, calculateCartSubtotal } from '@/lib/cart';
+import { API_URL } from '@/lib/api';
 import {
   CheckCircle2,
   ShieldCheck,
@@ -37,15 +38,13 @@ export default function CommandePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [orderSuccess, setOrderSuccess] = useState<any | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-
   useEffect(() => {
     const currentItems = getCart();
     setItems(currentItems);
 
     async function fetchZones() {
       try {
-        const res = await fetch(`${apiUrl}/delivery-zones`);
+        const res = await fetch(`${API_URL}/delivery-zones`);
         if (res.ok) {
           const data = await res.json();
           setZones(data);
@@ -74,7 +73,7 @@ export default function CommandePage() {
     }
 
     fetchZones();
-  }, [apiUrl]);
+  }, []);
 
   const subtotal = calculateCartSubtotal(items);
   const activeZone = zones.find((z) => z.id === selectedZoneId);
@@ -103,7 +102,7 @@ export default function CommandePage() {
     };
 
     try {
-      const res = await fetch(`${apiUrl}/orders`, {
+      const res = await fetch(`${API_URL}/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

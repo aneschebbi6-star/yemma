@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import YemmaLogo from '@/components/YemmaLogo';
 import { AdminProduct } from '@/types';
+import { API_ORIGIN, API_URL } from '@/lib/api';
 
 type DashboardStats = {
   orders_pending: number;
@@ -31,9 +32,6 @@ type DashboardStats = {
   products_unavailable: number;
   contact_requests_new: number;
 };
-
-const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
-const apiRoot = apiUrl.replace(/\/api\/v1$/, '');
 
 async function fetchAdminData<T>(url: string, token: string): Promise<T> {
   let response: Response;
@@ -71,7 +69,7 @@ function priceFor(product: AdminProduct) {
 }
 
 function mediaUrl(value: string) {
-  return value.startsWith('/media/') ? `${apiRoot}${value}` : value;
+  return value.startsWith('/media/') ? `${API_ORIGIN}${value}` : value;
 }
 
 export default function AdminDashboardPage() {
@@ -86,8 +84,8 @@ export default function AdminDashboardPage() {
     setError('');
     try {
       const [dashboardStats, productList] = await Promise.all([
-        fetchAdminData<DashboardStats>(`${apiUrl}/admin/dashboard`, authToken),
-        fetchAdminData<AdminProduct[]>(`${apiRoot}/api/products`, authToken),
+        fetchAdminData<DashboardStats>(`${API_URL}/admin/dashboard`, authToken),
+        fetchAdminData<AdminProduct[]>(`${API_ORIGIN}/api/products`, authToken),
       ]);
       setStats(dashboardStats);
       setProducts(productList);

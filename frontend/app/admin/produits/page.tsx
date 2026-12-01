@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import YemmaLogo from '@/components/YemmaLogo';
 import { AdminProduct, AdminProductVariant, ProductUnit } from '@/types';
+import { API_ORIGIN } from '@/lib/api';
 
 type VariantDraft = {
   id?: number;
@@ -66,11 +67,7 @@ type ProductDraft = {
   images: ImageDraft[];
 };
 
-const apiRoot = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(
-  /\/api\/v1\/?$/,
-  '',
-);
-const productsEndpoint = `${apiRoot}/api/products`;
+const productsEndpoint = `${API_ORIGIN}/api/products`;
 const categoryOptions = [
   { value: 'snacks', label: 'Snacks' },
   { value: 'plat', label: 'Plats' },
@@ -151,7 +148,7 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
 }
 
 function mediaUrl(value: string) {
-  return value.startsWith('/media/') ? `${apiRoot}${value}` : value;
+  return value.startsWith('/media/') ? `${API_ORIGIN}${value}` : value;
 }
 
 async function uploadProductImages(files: File[], token: string): Promise<string[]> {

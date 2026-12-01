@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
 import { resolveMediaUrl } from '@/lib/media';
+import { API_URL } from '@/lib/api';
 import {
   ArrowRight,
   Clock,
@@ -27,13 +28,11 @@ export default function HomePage() {
   const [signatures, setSignatures] = useState<Product[]>([]);
   const [signaturesLoading, setSignaturesLoading] = useState(true);
   const [signaturesError, setSignaturesError] = useState('');
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-
   useEffect(() => {
     const controller = new AbortController();
     const loadSignatures = async () => {
       try {
-        const response = await fetch(`${apiUrl}/catalog/products?limit=3`, {
+        const response = await fetch(`${API_URL}/catalog/products?limit=3`, {
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -53,7 +52,7 @@ export default function HomePage() {
     };
     void loadSignatures();
     return () => controller.abort();
-  }, [apiUrl]);
+  }, []);
 
   const togglePlay = () => {
     if (!videoRef.current) return;

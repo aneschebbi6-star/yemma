@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Send, CheckCircle2, Sparkles, Award, Users, Calendar, PhoneCall } from 'lucide-react';
+import { API_URL } from '@/lib/api';
 
 export default function EvenementielPage() {
   const [formData, setFormData] = useState({
@@ -21,8 +22,6 @@ export default function EvenementielPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-
   const eventTypes = [
     { label: 'Mariage / Fiançailles', desc: 'Buffets de prestige, pastillas individuelles, plateaux royaux' },
     { label: 'Réception privée / Anniversaire', desc: 'Dîners intimes assis ou formules conviviales partagées' },
@@ -36,7 +35,7 @@ export default function EvenementielPage() {
     setErrorMsg(null);
 
     try {
-      const res = await fetch(`${apiUrl}/quote-requests`, {
+      const res = await fetch(`${API_URL}/quote-requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

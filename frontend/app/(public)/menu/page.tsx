@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
 import { resolveMediaUrl } from '@/lib/media';
+import { API_URL } from '@/lib/api';
 import { ArrowRight, Search, AlertCircle } from 'lucide-react';
 
 const CATEGORY_FILTERS = [
@@ -23,14 +24,12 @@ export default function MenuPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-
   useEffect(() => {
     async function fetchData() {
       setLoading(true);
       try {
         setLoadError(null);
-        const prodsRes = await fetch(`${apiUrl}/catalog/products`);
+        const prodsRes = await fetch(`${API_URL}/catalog/products`);
         if (prodsRes.ok) {
           const prodsData = await prodsRes.json();
           setProducts(prodsData);
@@ -48,7 +47,7 @@ export default function MenuPage() {
     }
 
     fetchData();
-  }, [apiUrl]);
+  }, []);
 
   const filteredProducts = products.filter((p) => {
     if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
