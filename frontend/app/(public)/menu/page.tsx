@@ -4,16 +4,31 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { STATIC_PRODUCTS, hasPriceToConfirm } from '@/lib/catalog';
+import { CATEGORY_ORDER, STATIC_PRODUCTS, hasPriceToConfirm } from '@/lib/catalog';
 import { ArrowRight, Search, AlertCircle } from 'lucide-react';
 
 const CATEGORY_FILTERS = [
   { value: 'all', label: 'Tous les produits' },
-  { value: 'msemen', label: 'Msemen' },
-  { value: 'specialites-marocaines', label: 'Spécialités marocaines' },
+  { value: 'snacks', label: 'Snacks' },
+  { value: 'plats', label: 'Plats' },
+  { value: 'salades', label: 'Salades' },
 ] as const;
 
 type CategoryFilter = (typeof CATEGORY_FILTERS)[number]['value'];
+
+function minPrice(p: Product): number {
+  return Math.min(...p.variants.map((variant) => variant.discounted_price ?? variant.price));
+}
+
+function categoryRank(p: Product): number {
+  return CATEGORY_ORDER[p.category ?? ''] ?? 99;
+}
+
+function countFor(value: CategoryFilter): number {
+  return value === 'all'
+    ? STATIC_PRODUCTS.length
+    : STATIC_PRODUCTS.filter((p) => p.category === value).length;
+}
 
 export default function MenuPage() {
   const products: Product[] = STATIC_PRODUCTS;
@@ -22,7 +37,8 @@ export default function MenuPage() {
   const loading = false;
   const loadError: string | null = null;
 
-  const filteredProducts = products.filter((p) => {
+  const filteredProducts = products
+    .filter((p) => {
     if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
@@ -30,7 +46,8 @@ export default function MenuPage() {
       p.name.toLowerCase().includes(query) ||
       (p.description && p.description.toLowerCase().includes(query))
     );
-  });
+    })
+    .sort((a, b) => categoryRank(a) - categoryRank(b) || minPrice(a) - minPrice(b));
   const hasActiveFilters = selectedCategory !== 'all' || searchQuery.length > 0;
 
   return (
@@ -83,7 +100,7 @@ export default function MenuPage() {
                     : 'bg-white text-yemma-dark/75 hover:bg-yemma-ivory border-yemma-gold/20'
                 }`}
               >
-                {category.label}
+                {category.label} ({countFor(category.value)})
               </button>
             );
           })}

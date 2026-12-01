@@ -11,22 +11,13 @@ import { Category, Product, ProductVariant } from '@/types';
 const IMG = '/images/produits';
 
 export const STATIC_CATEGORIES: Category[] = [
-  {
-    id: 1,
-    name: 'Msemen',
-    slug: 'msemen',
-    description:
-      'Msemen feuilleté préparé avec beurre animal, huile d’olive et huile de tournesol.',
-    sort_order: 1,
-  },
-  {
-    id: 2,
-    name: 'Spécialités marocaines',
-    slug: 'specialites-marocaines',
-    description: 'Briouates, harcha, tajines et salades cuites de la tradition marocaine.',
-    sort_order: 2,
-  },
+  { id: 1, name: 'Snacks', slug: 'snacks', description: 'Msemen, briouates et harcha.', sort_order: 1 },
+  { id: 2, name: 'Plats', slug: 'plats', description: 'Tajines mijotés.', sort_order: 2 },
+  { id: 3, name: 'Salades', slug: 'salades', description: 'Salades cuites marocaines.', sort_order: 3 },
 ];
+
+/** Ordre d'affichage des catégories du menu. */
+export const CATEGORY_ORDER: Record<string, number> = { snacks: 1, plats: 2, salades: 3 };
 
 let variantSeq = 0;
 
@@ -57,13 +48,13 @@ function img(id: number, file: string, alt: string) {
 }
 
 export const STATIC_PRODUCTS: Product[] = [
-  // ───────────── 1. Msemen ─────────────
+  // ───────────── 1. Snacks : msemen, briouates, harcha ─────────────
   {
     id: 1,
     public_id: 'msemen-nature',
     name: 'Msemen nature',
     slug: 'msemen-nature',
-    category: 'msemen',
+    category: 'snacks',
     category_id: 1,
     taste: 'Non farci',
     description:
@@ -84,7 +75,7 @@ export const STATIC_PRODUCTS: Product[] = [
     public_id: 'msemen-farci-poulet',
     name: 'Msemen farci au poulet',
     slug: 'msemen-farci-poulet',
-    category: 'msemen',
+    category: 'snacks',
     category_id: 1,
     taste: 'Farci',
     description:
@@ -106,7 +97,7 @@ export const STATIC_PRODUCTS: Product[] = [
     public_id: 'msemen-farci-thon',
     name: 'Msemen farci au thon',
     slug: 'msemen-farci-thon',
-    category: 'msemen',
+    category: 'snacks',
     category_id: 1,
     taste: 'Farci',
     description: 'Thon, mozzarella traditionnelle et harissa 100 % maison en option.',
@@ -124,14 +115,14 @@ export const STATIC_PRODUCTS: Product[] = [
     ],
   },
 
-  // ───────────── 2. Spécialités marocaines (prix estimés — à confirmer) ─────────────
+  // Prix des briouates et de la harcha estimés — à confirmer
   {
     id: 4,
     public_id: 'briouates-poulet-amandes',
     name: 'Briouates poulet-amandes',
     slug: 'briouates-poulet-amandes',
-    category: 'specialites-marocaines',
-    category_id: 2,
+    category: 'snacks',
+    category_id: 1,
     taste: 'Sucré-salé',
     description:
       'Feuilles de brick croustillantes garnies de poulet effiloché, amandes grillées, cannelle et épices douces.',
@@ -150,8 +141,8 @@ export const STATIC_PRODUCTS: Product[] = [
     public_id: 'harcha-beurre-miel',
     name: 'Harcha beurre & miel',
     slug: 'harcha-beurre-miel',
-    category: 'specialites-marocaines',
-    category_id: 2,
+    category: 'snacks',
+    category_id: 1,
     taste: 'Sucré',
     description: 'Galette de semoule moelleuse et dorée, servie avec beurre et miel.',
     ingredients: 'Semoule, beurre, lait, sucre, levure, miel.',
@@ -163,12 +154,13 @@ export const STATIC_PRODUCTS: Product[] = [
       v('harcha-beurre-miel', 'Lot de 6', 6.5, 'piece', { toConfirm: true }),
     ],
   },
+  // ───────────── 2. Plats : tajines (prix estimés — à confirmer) ─────────────
   {
     id: 6,
     public_id: 'tajine-poulet-citron-olives',
     name: 'Tajine poulet, citron confit & olives',
     slug: 'tajine-poulet-citron-olives',
-    category: 'specialites-marocaines',
+    category: 'plats',
     category_id: 2,
     taste: 'Plat mijoté',
     description:
@@ -188,7 +180,7 @@ export const STATIC_PRODUCTS: Product[] = [
     public_id: 'tajine-agneau-pruneaux-abricots',
     name: 'Tajine agneau, pruneaux & abricots',
     slug: 'tajine-agneau-pruneaux-abricots',
-    category: 'specialites-marocaines',
+    category: 'plats',
     category_id: 2,
     taste: 'Sucré-salé',
     description:
@@ -203,13 +195,14 @@ export const STATIC_PRODUCTS: Product[] = [
       v('tajine-agneau-pruneaux-abricots', '4 personnes', 105, 'personne', { toConfirm: true }),
     ],
   },
+  // ───────────── 3. Salades cuites (prix estimés — à confirmer) ─────────────
   {
     id: 8,
     public_id: 'zaalouk-aubergine-poivron',
     name: 'Zaalouk aubergine & poivron',
     slug: 'zaalouk-aubergine-poivron',
-    category: 'specialites-marocaines',
-    category_id: 2,
+    category: 'salades',
+    category_id: 3,
     taste: 'Salade cuite',
     description: 'Caviar d’aubergines et poivrons à la tomate, ail, cumin et huile d’olive.',
     ingredients: 'Aubergine, poivron, tomate, ail, cumin, paprika, coriandre, huile d’olive.',
@@ -226,8 +219,8 @@ export const STATIC_PRODUCTS: Product[] = [
     public_id: 'taktouka-tomate-poivron',
     name: 'Taktouka tomate & poivron',
     slug: 'taktouka-tomate-poivron',
-    category: 'specialites-marocaines',
-    category_id: 2,
+    category: 'salades',
+    category_id: 3,
     taste: 'Salade cuite',
     description: 'Poivrons grillés et tomates confites à l’ail, paprika et cumin.',
     ingredients: 'Poivron, tomate, ail, paprika, cumin, persil, huile d’olive.',
@@ -244,8 +237,8 @@ export const STATIC_PRODUCTS: Product[] = [
     public_id: 'salade-carottes-charmoula',
     name: 'Salade de carottes à la charmoula',
     slug: 'salade-carottes-charmoula',
-    category: 'specialites-marocaines',
-    category_id: 2,
+    category: 'salades',
+    category_id: 3,
     taste: 'Salade cuite',
     description: 'Carottes fondantes marinées à la charmoula : ail, cumin, coriandre et citron.',
     ingredients: 'Carotte, ail, cumin, paprika, coriandre, persil, citron, huile d’olive.',
