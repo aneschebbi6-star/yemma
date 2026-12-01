@@ -1,9 +1,11 @@
-const configuredApiUrl = (
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
-).replace(/\/+$/, '');
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
 
-export const API_URL = /\/api\/v1$/i.test(configuredApiUrl)
-  ? configuredApiUrl
-  : `${configuredApiUrl}/api/v1`;
+if (!configuredApiUrl && process.env.NODE_ENV === 'production') {
+  throw new Error('NEXT_PUBLIC_API_URL must be configured for production.');
+}
 
-export const API_ORIGIN = API_URL.replace(/\/api\/v1$/i, '');
+const apiBaseUrl = (configuredApiUrl || 'http://localhost:8000/api/v1').replace(/\/+$/, '');
+
+export const apiUrl = /\/api\/v1$/i.test(apiBaseUrl) ? apiBaseUrl : `${apiBaseUrl}/api/v1`;
+export const API_URL = apiUrl;
+export const API_ORIGIN = apiUrl.replace(/\/api\/v1$/i, '');

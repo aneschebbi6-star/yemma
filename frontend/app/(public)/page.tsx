@@ -28,11 +28,20 @@ export default function HomePage() {
   const [signatures, setSignatures] = useState<Product[]>([]);
   const [signaturesLoading, setSignaturesLoading] = useState(true);
   const [signaturesError, setSignaturesError] = useState('');
+  const apiUrl = API_URL;
+
   useEffect(() => {
     const controller = new AbortController();
+    let timedOut = false;
+    let disposed = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 65_000);
+
     const loadSignatures = async () => {
       try {
-        const response = await fetch(`${API_URL}/catalog/products?limit=3`, {
+        const response = await fetch(`${apiUrl}/catalog/products?limit=3`, {
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -41,18 +50,32 @@ export default function HomePage() {
         const products = (await response.json()) as Product[];
         setSignatures(products.slice(0, 3));
       } catch (reason) {
-        if (!controller.signal.aborted) {
+        if (disposed) return;
+        if (timedOut) {
+          setSignaturesError(
+            'Le serveur met trop de temps à répondre (plus de 65 secondes). Réessaie dans un instant.',
+          );
+        } else if (reason instanceof TypeError) {
+          setSignaturesError(
+            'Impossible de joindre l’API. Vérifie que le serveur Render est disponible et que son accès CORS est configuré.',
+          );
+        } else {
           setSignaturesError(
             reason instanceof Error ? reason.message : 'Impossible de charger les créations.',
           );
         }
       } finally {
-        if (!controller.signal.aborted) setSignaturesLoading(false);
+        window.clearTimeout(timeoutId);
+        if (!disposed) setSignaturesLoading(false);
       }
     };
     void loadSignatures();
-    return () => controller.abort();
-  }, []);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [apiUrl]);
 
   const togglePlay = () => {
     if (!videoRef.current) return;
