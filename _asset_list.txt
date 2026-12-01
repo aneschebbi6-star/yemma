@@ -1,0 +1,38 @@
+﻿
+=== c:\Users\ANES\Desktop\yemma\docsvir exists=True is_dir=True ===
+  c:\Users\ANES\Desktop\yemma\docsvir\Festin marocain aux saveurs dorÚes.png (2536202 bytes)
+  c:\Users\ANES\Desktop\yemma\docsvir\Gemini_Generated_Image_nm7okznm7okznm7o.jpeg (323403 bytes)
+  c:\Users\ANES\Desktop\yemma\docsvir\Moroccan_tagine_food_commercial_20261016134618.mp4 (3613472 bytes)
+
+=== c:\Users\ANES\Desktop\yemma\frontend\public exists=True is_dir=True ===
+  c:\Users\ANES\Desktop\yemma\frontend\public\apple-touch-icon.png (120761 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\favicon.ico (17450 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\favicon.png (120761 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\hero-festin-marocain.png (2536202 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\favicon-64.png (7004 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-brand-sheet.jpg (97888 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-horizontal-gold.png (66993 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-horizontal-light.png (66980 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-horizontal.jpg (19756 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-horizontal.png (72328 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-icon-light.png (114044 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-icon-raw.jpg (30536 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-icon.png (120761 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-main-light.png (310061 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-main.jpg (100437 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-main.png (367274 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\images\logo\logo-primary.jpg (77736 bytes)
+  c:\Users\ANES\Desktop\yemma\frontend\public\videos\moroccan-tagine-commercial.mp4 (3613472 bytes)
+
+=== c:\Users\ANES\Desktop\yemma exists=True is_dir=True ===
+  _asset_list.txt
+  _list_assets.py
+  backend/
+  compose.yaml
+  docsvir/
+  frontend/
+  PLAN_COMPLET_YEMMA_V1_V2.md
+  README.md
+  scratch_create_light_logos.py
+  scratch_process_logos.py
+  venv/

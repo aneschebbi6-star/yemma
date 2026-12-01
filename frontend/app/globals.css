@@ -1,0 +1,127 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-green: #143C2C;
+    --color-terracotta: #B44C2C;
+    --color-gold: #BC843C;
+    --color-ivory: #FEFBF5;
+    --color-ivory-dark: #F5EFE2;
+    --color-ivory-deeper: #EDE5D5;
+  }
+
+  body {
+    background-color: #FEFBF5;
+    color: #1F1F1F;
+    font-family: var(--font-sans), sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-serif), Georgia, serif;
+    letter-spacing: -0.015em;
+  }
+}
+
+/* Custom Moroccan decorative divider */
+.gold-divider {
+  position: relative;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, #BC843C 50%, transparent 100%);
+}
+
+.gold-divider::after {
+  content: '❖';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background-color: #FEFBF5;
+  padding: 0 10px;
+  color: #BC843C;
+  font-size: 11px;
+}
+
+.gold-divider-dark::after {
+  background-color: #143C2C;
+}
+
+/* Luxury text gold gradient */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #F0C379 0%, #BC843C 50%, #8C5F24 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Zellige / geometric subtle background */
+.bg-moroccan-pattern {
+  background-image: radial-gradient(rgba(188, 132, 60, 0.15) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bg-moroccan-pattern-dark {
+  background-image: radial-gradient(rgba(214, 158, 82, 0.14) 1.2px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+/* Frosted glass utilities */
+.glass-panel {
+  background: rgba(254, 251, 245, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-panel-dark {
+  background: rgba(20, 60, 44, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* ─── Card & surface refinements ─────────────────────── */
+.card-surface {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(188, 132, 60, 0.18);
+  border-radius: 1.5rem;
+}
+
+/* Elegant Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #FEFBF5;
+}
+::-webkit-scrollbar-thumb {
+  background: #C49856;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #143C2C;
+}
+
+/* ─── Smooth page transitions ─────────────────────────── */
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-page-in {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ─── Pill tag ────────────────────────────────────────── */
+.pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 16px;
+  border-radius: 9999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
