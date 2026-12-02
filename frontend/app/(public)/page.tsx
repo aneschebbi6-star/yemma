@@ -89,48 +89,91 @@ export default function HomePage() {
     <div className="animate-page-in bg-yemma-ivory">
 
       {/* ══════════════════════════════════════════════════════════════
-          HERO — sobre : un titre, une phrase, deux actions, une photo
+          HERO — titre fort, une phrase, deux actions, repères, photo
       ══════════════════════════════════════════════════════════════ */}
-      <section className="bg-yemma-green-dark text-yemma-ivory px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20 border-b border-yemma-gold/20">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
-          <div className="space-y-6 text-center lg:text-left">
-            <p className="text-yemma-gold text-xs font-semibold uppercase tracking-[0.2em]">
+      <section className="relative overflow-hidden bg-yemma-green-dark text-yemma-ivory border-b border-yemma-gold/20">
+        {/* Lumière douce derrière la photo */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_40%,rgba(201,162,77,0.14),transparent_60%)]"
+        />
+
+        <div className="relative max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20 lg:py-24 grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-12 lg:gap-16 items-center">
+          {/* Texte */}
+          <div className="text-center lg:text-left">
+            <p className="inline-flex items-center gap-3 text-yemma-gold text-[11px] sm:text-xs font-semibold uppercase tracking-[0.25em]">
+              <span aria-hidden className="h-px w-8 bg-yemma-gold/70" />
               Cuisine marocaine · Tunis
             </p>
 
-            <h1 className="font-serif text-4xl sm:text-5xl font-bold leading-tight">
-              La table marocaine,{' '}
-              <span className="text-yemma-gold italic font-normal">faite maison.</span>
+            <h1 className="mt-6 font-serif font-bold tracking-tight leading-[1.05] text-[2.6rem] sm:text-6xl lg:text-[3.6rem] xl:text-[3.9rem]">
+              La table marocaine,
+              <span className="block text-yemma-gold italic font-normal">faite maison.</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-yemma-ivory/80 font-light leading-relaxed max-w-md mx-auto lg:mx-0">
+            <p className="mt-6 text-base sm:text-lg text-yemma-ivory/75 font-light leading-relaxed max-w-md mx-auto lg:mx-0">
               Msemen, tajines, couscous et bastilla préparés à la commande, livrés dans le Grand
               Tunis.
             </p>
 
-            <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
+            <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
               <Link
                 href="/menu"
-                className="px-8 py-3.5 rounded-full bg-yemma-gold hover:bg-yemma-gold-light text-yemma-dark font-bold text-sm transition-colors flex items-center justify-center gap-2"
+                className="group h-12 px-7 rounded-full bg-yemma-gold hover:bg-yemma-gold-light text-yemma-dark font-bold text-sm shadow-lg shadow-black/20 transition-colors flex items-center justify-center gap-2"
               >
                 Voir la carte
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
                 href="/evenementiel"
-                className="px-8 py-3.5 rounded-full border border-yemma-gold/50 hover:border-yemma-gold hover:bg-yemma-gold/10 text-yemma-ivory font-semibold text-sm transition-colors flex items-center justify-center"
+                className="h-12 px-7 rounded-full border border-yemma-ivory/25 hover:border-yemma-gold hover:text-yemma-gold text-yemma-ivory font-semibold text-sm transition-colors flex items-center justify-center"
               >
                 Demander un devis
               </Link>
             </div>
+
+            {/* Repères */}
+            <dl className="mt-12 pt-8 border-t border-yemma-ivory/10 grid grid-cols-3 gap-4 max-w-md mx-auto lg:mx-0 text-center lg:text-left">
+              {[
+                { value: '100 %', label: 'Fait maison' },
+                { value: '24–48 h', label: 'Précommande' },
+                { value: 'Grand Tunis', label: 'Livraison' },
+              ].map((item) => (
+                <div key={item.label}>
+                  <dt className="sr-only">{item.label}</dt>
+                  <dd className="font-serif text-base sm:text-xl font-bold text-yemma-ivory whitespace-nowrap">
+                    {item.value}
+                  </dd>
+                  <dd className="mt-1 text-[11px] uppercase tracking-wider text-yemma-ivory/55">
+                    {item.label}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          <img
-            src="/images/hero-festin-marocain.png"
-            alt="Tajine d'agneau aux pruneaux et couscous YEMMA"
-            className="w-full h-64 sm:h-80 lg:h-[420px] object-cover rounded-3xl"
-            loading="eager"
-          />
+          {/* Photo */}
+          <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+            <div
+              aria-hidden
+              className="hidden lg:block absolute -inset-3 translate-x-5 translate-y-5 rounded-[2.25rem] border border-yemma-gold/30"
+            />
+            <img
+              src="/images/hero-festin-marocain.png"
+              alt="Tajine d'agneau aux pruneaux et couscous YEMMA"
+              className="relative w-full aspect-[4/3] lg:aspect-[4/5] object-cover rounded-[2rem] shadow-2xl shadow-black/40 ring-1 ring-yemma-gold/25"
+              loading="eager"
+            />
+            <div className="absolute -bottom-5 left-5 sm:left-8 flex items-center gap-3 rounded-2xl bg-yemma-ivory text-yemma-dark px-4 py-3 shadow-xl">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-yemma-green text-yemma-gold">
+                <Clock className="w-4 h-4" />
+              </span>
+              <span className="text-left leading-tight">
+                <span className="block text-sm font-bold">Cuisiné le jour même</span>
+                <span className="block text-[11px] text-yemma-dark/60">Préparé à votre commande</span>
+              </span>
+            </div>
+          </div>
         </div>
       </section>
 
