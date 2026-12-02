@@ -79,7 +79,7 @@ export default function Navbar() {
       <header
         className={`sticky top-0 z-40 transition-all duration-300 ${
           scrolled
-            ? 'bg-yemma-green/98 backdrop-blur-md shadow-luxury border-b border-yemma-gold/30 py-2.5'
+            ? 'bg-yemma-green/95 text-yemma-ivory backdrop-blur-md shadow-luxury border-b border-yemma-gold/30 py-2.5'
             : 'bg-yemma-green text-yemma-ivory border-b border-yemma-gold/20 py-3.5'
         }`}
       >
