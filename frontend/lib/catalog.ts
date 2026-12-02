@@ -146,8 +146,6 @@ export const STATIC_PRODUCTS: Product[] = [
     allergens: '—',
     preorder_delay_days: 1,
     is_available: true,
-    // Photo : tajine de poulet aux oignons et raisins (tfaya), pas citron-olives — à confirmer
-    image_to_confirm: true,
     images: img(4, 'tajine-poulet-citron-olives.jpg', 'Tajine poulet citron olives'),
     variants: [
       v('tajine-poulet-citron-olives', '1 personne', 18, 'personne', { isDefault: true, toConfirm: true }),
