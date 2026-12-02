@@ -35,6 +35,30 @@ export default function ProductDetailPage() {
       product?.images?.find((image) => image.image_url)?.image_url ||
       null,
   );
+  const fillings = product?.fillings ?? [];
+  const [selectedFilling, setSelectedFilling] = useState<string | null>(
+    fillings.length > 0 ? selectedVariant?.filling ?? fillings[0].name : null,
+  );
+  // Tailles proposées pour la farce choisie (toutes les variantes si pas de farce)
+  const shownVariants =
+    product?.variants.filter((variant) => !selectedFilling || variant.filling === selectedFilling) ??
+    [];
+
+  const chooseFilling = (filling: string) => {
+    if (!product) return;
+    setSelectedFilling(filling);
+    const sameFilling = product.variants.filter(
+      (variant) =>
+        variant.filling === filling && variant.is_available && variant.in_stock !== false,
+    );
+    // Garde la même taille si elle existe pour la nouvelle farce
+    setSelectedVariant(
+      sameFilling.find((variant) => variant.name === selectedVariant?.name) ||
+        sameFilling[0] ||
+        null,
+    );
+  };
+
   const [quantity, setQuantity] = useState<number>(1);
   const [addedNotice, setAddedNotice] = useState<boolean>(false);
   const loading = false;
@@ -46,7 +70,9 @@ export default function ProductDetailPage() {
       variantId: selectedVariant.public_id,
       productSlug: product.slug,
       productName: product.name,
-      variantName: selectedVariant.name,
+      variantName: selectedVariant.filling
+        ? `${selectedVariant.filling} · ${selectedVariant.name}`
+        : selectedVariant.name,
       unit: selectedVariant.unit,
       unitPrice: selectedPrice,
       quantity: quantity,
@@ -218,13 +244,56 @@ export default function ProductDetailPage() {
               {product.description}
             </p>
 
+            {/* Sélecteur de farce */}
+            {fillings.length > 0 && (
+              <div className="pt-4 border-t border-yemma-ivory-dark space-y-3">
+                <span className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
+                  Choisissez votre farce :
+                </span>
+                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Farce">
+                  {fillings.map((filling) => {
+                    const prices = product.variants
+                      .filter((variant) => variant.filling === filling.name)
+                      .map((variant) => Number(variant.discounted_price ?? variant.price));
+                    const active = selectedFilling === filling.name;
+                    return (
+                      <button
+                        key={filling.name}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => chooseFilling(filling.name)}
+                        className={`p-3 rounded-xl border text-sm text-center transition-all duration-200 ${
+                          active
+                            ? 'border-yemma-gold bg-yemma-ivory text-yemma-green font-bold shadow-sm ring-1 ring-yemma-gold'
+                            : 'border-yemma-ivory-dark hover:border-yemma-gold/50 text-yemma-dark/80'
+                        }`}
+                      >
+                        <span className="block">{filling.name}</span>
+                        {prices.length > 0 && (
+                          <span className="block text-[11px] font-normal text-yemma-dark/60">
+                            dès {Math.min(...prices).toFixed(3)} TND
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {fillings.find((filling) => filling.name === selectedFilling)?.description && (
+                  <p className="text-xs text-yemma-dark/70 font-light">
+                    {fillings.find((filling) => filling.name === selectedFilling)?.description}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Sélecteur de Variantes / Formats */}
             <div className="pt-4 border-t border-yemma-ivory-dark space-y-3">
               <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                Choisissez votre format :
+                {fillings.length > 0 ? 'Choisissez votre taille :' : 'Choisissez votre format :'}
               </label>
               <div className="grid grid-cols-1 gap-2.5">
-                {product.variants.map((v) => (
+                {shownVariants.map((v) => (
                   <button
                     key={v.id}
                     onClick={() => setSelectedVariant(v)}

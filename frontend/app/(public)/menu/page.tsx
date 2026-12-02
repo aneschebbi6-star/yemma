@@ -167,7 +167,9 @@ export default function MenuPage() {
                   )}
                   {p.variants && p.variants.length > 1 && (
                     <span className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-md text-yemma-green text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm">
-                      {p.variants.length} formats disponibles
+                      {p.fillings?.length
+                        ? `${p.fillings.length} farces au choix`
+                        : `${p.variants.length} formats disponibles`}
                     </span>
                   )}
                 </div>

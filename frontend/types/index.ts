@@ -22,6 +22,14 @@ export interface ProductVariant {
   discounted_price?: number;
   /** Prix estimé ou historique, à valider */
   price_to_confirm?: boolean;
+  /** Farce choisie (produits à farce au choix, ex. msemen) */
+  filling?: string;
+}
+
+/** Farce proposée pour un produit (ex. msemen nature, poulet, thon). */
+export interface ProductFilling {
+  name: string;
+  description?: string;
 }
 
 export interface ProductImage {
@@ -50,6 +58,8 @@ export interface Product {
   /** Image provisoire (photo la plus proche), à remplacer */
   image_to_confirm?: boolean;
   images: ProductImage[];
+  /** Farces au choix : chaque variante porte alors `filling` + sa taille dans `name` */
+  fillings?: ProductFilling[];
   variants: ProductVariant[];
 }
 

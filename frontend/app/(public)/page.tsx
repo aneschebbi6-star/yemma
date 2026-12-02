@@ -437,7 +437,9 @@ export default function HomePage() {
                         {product.name}
                       </h3>
                       <p className="text-[11px] text-yemma-gold font-semibold uppercase tracking-wider">
-                        {defaultVariant?.name || 'Voir les formats'}
+                        {product.fillings?.length
+                          ? `${product.fillings.length} farces au choix`
+                          : defaultVariant?.name || 'Voir les formats'}
                       </p>
                       <p className="text-sm text-yemma-dark/70 font-light leading-relaxed line-clamp-3 pt-1">
                         {product.description}
