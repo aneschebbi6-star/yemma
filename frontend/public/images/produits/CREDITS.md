@@ -12,3 +12,4 @@ Photos fournies par Yemma le 2 décembre 2026, redimensionnées à 1200 px max.
 | couscous-legumes-tfaya.jpg | Couscous aux sept légumes & tfaya | |
 | zaalouk-aubergine-poivron.jpg | Zaalouk aubergine & poivron | |
 | taktouka-tomate-poivron.jpg | Taktouka tomate & poivron | |
+| bastilla-poulet-amandes.jpg | Bastilla au poulet & amandes | |

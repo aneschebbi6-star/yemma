@@ -1,7 +1,7 @@
 /**
  * Catalogue statique Yemma — aucune dépendance au backend.
  *
- * Prix enregistrés au 30 novembre 2026 ; msemen regroupé (farce au choix) le 2 décembre 2026.
+ * Prix enregistrés au 30 novembre 2026 ; prix du msemen mis à jour le 2 décembre 2026.
  * Les variantes avec `price_to_confirm: true` ont un prix estimé ou historique
  * qu'il faut valider avant publication. Les produits avec `image_to_confirm: true`
  * utilisent l'image la plus proche disponible dans /images/produits.
@@ -12,7 +12,7 @@ const IMG = '/images/produits';
 
 export const STATIC_CATEGORIES: Category[] = [
   { id: 1, name: 'Snacks', slug: 'snacks', description: 'Msemen, briouates et harcha.', sort_order: 1 },
-  { id: 2, name: 'Plats', slug: 'plats', description: 'Tajines et couscous mijotés.', sort_order: 2 },
+  { id: 2, name: 'Plats', slug: 'plats', description: 'Tajines, couscous et bastilla.', sort_order: 2 },
   { id: 3, name: 'Salades', slug: 'salades', description: 'Salades cuites marocaines.', sort_order: 3 },
 ];
 
@@ -67,11 +67,14 @@ export const STATIC_PRODUCTS: Product[] = [
     is_available: true,
     images: img(1, 'msemen.jpg', 'Msemen maison'),
     fillings: [
-      { name: 'Nature', description: 'Non farci.' },
+      {
+        name: 'Nature',
+        description: 'Non farci. Préparé avec beurre animal, huile d’olive et huile de tournesol.',
+      },
       {
         name: 'Poulet',
         description:
-          'Escalope de poulet, poivron vert, oignon caramélisé, fromage fondu et harissa 100 % maison en option.',
+          'Escalope de poulet, poivron vert, oignon caramélisé, fromage fondu en triangle et harissa 100 % maison en option.',
       },
       {
         name: 'Thon',
@@ -79,22 +82,19 @@ export const STATIC_PRODUCTS: Product[] = [
       },
     ],
     variants: [
-      v('msemen', '6 cm', 0.65, 'piece', { filling: 'Nature' }),
       v('msemen', '10 cm', 1.599, 'piece', { filling: 'Nature', isDefault: true }),
       v('msemen', '15 cm', 2.099, 'piece', { filling: 'Nature' }),
       v('msemen', '18 cm', 2.399, 'piece', { filling: 'Nature' }),
-      v('msemen', '6 cm', 1.999, 'piece', { filling: 'Poulet' }),
       v('msemen', '10 cm', 3.999, 'piece', { filling: 'Poulet' }),
       v('msemen', '15 cm', 6.999, 'piece', { filling: 'Poulet' }),
       v('msemen', '18 cm', 7.999, 'piece', { filling: 'Poulet' }),
-      v('msemen', '6 cm', 1.999, 'piece', { filling: 'Thon', toConfirm: true }),
       v('msemen', '10 cm', 3.499, 'piece', { filling: 'Thon' }),
       v('msemen', '15 cm', 6.999, 'piece', { filling: 'Thon' }),
       v('msemen', '18 cm', 7.999, 'piece', { filling: 'Thon' }),
     ],
   },
 
-  // Prix des briouates et de la harcha estimés — à confirmer
+  // Prix de la harcha estimé — à confirmer
   {
     id: 2,
     public_id: 'briouates-poulet-amandes',
@@ -110,9 +110,7 @@ export const STATIC_PRODUCTS: Product[] = [
     is_available: true,
     images: img(2, 'briouates-poulet-amandes.jpg', 'Briouates poulet-amandes'),
     variants: [
-      v('briouates-poulet-amandes', 'Pièce', 1.5, 'piece', { toConfirm: true }),
-      v('briouates-poulet-amandes', 'Boîte de 6', 8.5, 'piece', { isDefault: true, toConfirm: true }),
-      v('briouates-poulet-amandes', 'Boîte de 12', 16, 'piece', { toConfirm: true }),
+      v('briouates-poulet-amandes', '1 kg', 65, 'kilo', { isDefault: true }),
     ],
   },
   {
@@ -133,7 +131,7 @@ export const STATIC_PRODUCTS: Product[] = [
       v('harcha-beurre-miel', 'Lot de 6', 6.5, 'piece', { toConfirm: true }),
     ],
   },
-  // ───────────── 2. Plats : tajines et couscous (prix estimés — à confirmer) ─────────────
+  // ───────────── 2. Plats : tajines, couscous (prix estimés — à confirmer) et bastilla ─────────────
   {
     id: 4,
     public_id: 'tajine-poulet-citron-olives',
@@ -196,6 +194,23 @@ export const STATIC_PRODUCTS: Product[] = [
       v('couscous-legumes-tfaya', '1 personne', 20, 'personne', { isDefault: true, toConfirm: true }),
       v('couscous-legumes-tfaya', '4 personnes', 75, 'personne', { toConfirm: true }),
     ],
+  },
+  {
+    id: 9,
+    public_id: 'bastilla-poulet-amandes',
+    name: 'Bastilla au poulet & amandes',
+    slug: 'bastilla-poulet-amandes',
+    category: 'plats',
+    category_id: 2,
+    taste: 'Sucré-salé',
+    description:
+      'Feuilles de pastilla dorées et croustillantes, farcies de poulet effiloché aux épices douces et d’amandes, saupoudrées de cannelle.',
+    ingredients: 'Feuille de pastilla, poulet, amandes, oignon, œuf, cannelle, safran, épices, beurre, sucre glace.',
+    allergens: 'Gluten, fruits à coque (amandes), œuf, lait.',
+    preorder_delay_days: 1,
+    is_available: true,
+    images: img(9, 'bastilla-poulet-amandes.jpg', 'Bastilla au poulet et amandes'),
+    variants: [v('bastilla-poulet-amandes', '1 kg', 70, 'kilo', { isDefault: true })],
   },
   // ───────────── 3. Salades cuites (prix estimés — à confirmer) ─────────────
   {
