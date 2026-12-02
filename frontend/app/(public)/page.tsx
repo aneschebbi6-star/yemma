@@ -89,140 +89,48 @@ export default function HomePage() {
     <div className="animate-page-in bg-yemma-ivory">
 
       {/* ══════════════════════════════════════════════════════════════
-          HERO SECTION — DISPOSITION MODERNE EN 2 COLONNES
+          HERO — sobre : un titre, une phrase, deux actions, une photo
       ══════════════════════════════════════════════════════════════ */}
-      <section className="relative bg-gradient-to-br from-yemma-green-dark via-yemma-green to-yemma-green-dark text-yemma-ivory py-14 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-8 overflow-hidden border-b border-yemma-gold/20">
-        {/* Subtle geometric oriental pattern */}
-        <div className="absolute inset-0 bg-moroccan-pattern-dark opacity-15 pointer-events-none" />
-        
-        {/* Ambient atmospheric glow */}
-        <div className="absolute -top-32 right-1/4 w-96 h-96 bg-yemma-gold/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 left-10 w-80 h-80 bg-yemma-terracotta/10 rounded-full blur-3xl pointer-events-none" />
+      <section className="bg-yemma-green-dark text-yemma-ivory px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20 border-b border-yemma-gold/20">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+          <div className="space-y-6 text-center lg:text-left">
+            <p className="text-yemma-gold text-xs font-semibold uppercase tracking-[0.2em]">
+              Cuisine marocaine · Tunis
+            </p>
 
-        <div className="relative max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <h1 className="font-serif text-4xl sm:text-5xl font-bold leading-tight">
+              La table marocaine,{' '}
+              <span className="text-yemma-gold italic font-normal">faite maison.</span>
+            </h1>
 
-            {/* ── COLONNE GAUCHE : Textes, Promesses & Boutons de conversion ── */}
-            <div className="lg:col-span-7 space-y-6 text-left">
-              
-              {/* Badge d'excellence */}
-              <div className="inline-flex items-center space-x-2.5 px-4 py-2 rounded-full border border-yemma-gold/45 bg-yemma-green-dark/70 backdrop-blur-md shadow-sm">
-                <span className="text-yemma-gold text-xs font-serif">❖</span>
-                <span className="text-yemma-gold text-[11px] sm:text-xs font-bold uppercase tracking-[0.2em]">
-                  Maison de Gastronomie Marocaine · Tunis
-                </span>
-              </div>
+            <p className="text-base sm:text-lg text-yemma-ivory/80 font-light leading-relaxed max-w-md mx-auto lg:mx-0">
+              Msemen, tajines, couscous et bastilla préparés à la commande, livrés dans le Grand
+              Tunis.
+            </p>
 
-              {/* Titre Principal */}
-              <h1 className="font-serif text-3xl sm:text-5xl lg:text-[3.5rem] font-bold text-yemma-ivory leading-[1.12] tracking-tight">
-                L’Élégance de la{' '}
-                <span className="text-gold-gradient font-normal italic">
-                  Table Chérifienne
-                </span>
-                , au Cœur de vos Moments.
-              </h1>
-
-              {/* Paragraphe descriptif */}
-              <p className="text-base sm:text-lg text-yemma-ivory/85 leading-relaxed font-light max-w-2xl">
-                Pastillas royales dorées au feuilletage aérien, tajines mijotés aux épices rares et douceurs impériales. Préparés sur-mesure à la commande pour vos réceptions d'exception et vos déjeuners raffinés en Tunisie.
-              </p>
-
-              {/* ── Boutons de Conversion Principaux ── */}
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-                {/* 1. Découvrir la Carte */}
-                <Link
-                  href="/menu"
-                  className="px-8 py-4 rounded-full bg-gradient-to-r from-yemma-gold-light via-yemma-gold to-yemma-gold-dark hover:brightness-110 text-yemma-dark font-bold text-xs uppercase tracking-widest transition-all duration-300 shadow-luxury-gold hover:scale-[1.02] flex items-center justify-center space-x-2.5 group"
-                >
-                  <span>Découvrir la Carte</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </Link>
-
-                {/* 2. Demander un Devis */}
-                <Link
-                  href="/evenementiel"
-                  className="px-8 py-4 rounded-full border-2 border-yemma-gold/50 bg-yemma-green-dark/40 hover:bg-yemma-gold/15 hover:border-yemma-gold text-yemma-ivory font-semibold text-xs uppercase tracking-widest transition-all duration-300 flex items-center justify-center space-x-2 backdrop-blur-sm"
-                >
-                  <Sparkles className="w-4 h-4 text-yemma-gold" />
-                  <span>Demander un Devis</span>
-                </Link>
-
-                {/* 3. Découvrir la Vidéo */}
-                <a
-                  href="#video-presentation"
-                  className="inline-flex items-center justify-center space-x-2 px-5 py-4 rounded-full text-xs font-semibold uppercase tracking-wider text-yemma-gold hover:text-yemma-ivory transition-colors"
-                >
-                  <Play className="w-4 h-4 text-yemma-gold fill-yemma-gold" />
-                  <span>Voir la Vidéo</span>
-                </a>
-              </div>
-
-              {/* Réassurance & Piliers de confiance */}
-              <div className="pt-4 border-t border-yemma-gold/20 flex flex-wrap gap-y-2 gap-x-6 text-xs text-yemma-ivory/80">
-                <div className="flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4 text-yemma-gold flex-shrink-0" />
-                  <span>Cuisiné le jour même à la commande</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4 text-yemma-gold flex-shrink-0" />
-                  <span>Précommandes 24h à 48h</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4 text-yemma-gold flex-shrink-0" />
-                  <span>Livraison & Service Grand Tunis</span>
-                </div>
-              </div>
-
+            <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
+              <Link
+                href="/menu"
+                className="px-8 py-3.5 rounded-full bg-yemma-gold hover:bg-yemma-gold-light text-yemma-dark font-bold text-sm transition-colors flex items-center justify-center gap-2"
+              >
+                Voir la carte
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/evenementiel"
+                className="px-8 py-3.5 rounded-full border border-yemma-gold/50 hover:border-yemma-gold hover:bg-yemma-gold/10 text-yemma-ivory font-semibold text-sm transition-colors flex items-center justify-center"
+              >
+                Demander un devis
+              </Link>
             </div>
-
-            {/* ── COLONNE DROITE : Belle Photo de Cuisine Marocaine (docsvir) ── */}
-            <div className="lg:col-span-5 relative mt-6 lg:mt-0">
-              
-              {/* Cadre décoratif or & ombre luxe */}
-              <div className="relative mx-auto max-w-md lg:max-w-none">
-                
-                {/* Glow d'arrière plan */}
-                <div className="absolute -inset-1 bg-gradient-to-r from-yemma-gold/40 via-yemma-terracotta/30 to-yemma-gold/40 rounded-[2.2rem] blur-lg opacity-70 group-hover:opacity-100 transition duration-700" />
-                
-                <div className="relative rounded-[2rem] overflow-hidden border-2 border-yemma-gold/50 shadow-2xl bg-yemma-green-dark">
-                  <img
-                    src="/images/hero-festin-marocain.png"
-                    alt="Festin marocain authentique YEMMA — Tajine d'agneau aux pruneaux et couscous d'apparat"
-                    className="w-full h-[360px] sm:h-[440px] lg:h-[480px] object-cover object-center transform hover:scale-105 transition-transform duration-700"
-                    loading="eager"
-                  />
-                  
-                  {/* Overlay dégradé subtil au bas de l'image */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-yemma-green-dark/85 via-transparent to-black/15 pointer-events-none" />
-
-                  {/* Badge flottant en bas de photo */}
-                  <div className="absolute bottom-4 left-4 right-4 p-3.5 sm:p-4 rounded-2xl bg-yemma-green-dark/90 backdrop-blur-md border border-yemma-gold/40 text-yemma-ivory flex items-center justify-between shadow-lg">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center space-x-1.5 text-yemma-gold text-[10px] font-bold uppercase tracking-wider">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Spécialité Traiteur</span>
-                      </div>
-                      <p className="font-serif text-sm sm:text-base font-bold text-yemma-ivory">
-                        Festin Royal aux Saveurs Dorées
-                      </p>
-                      <p className="text-[11px] text-yemma-ivory/70 hidden sm:block">
-                        Tajines mijotés, pastillas & cornes de gazelle
-                      </p>
-                    </div>
-                    <Link
-                      href="/menu"
-                      className="flex-shrink-0 px-3.5 py-2 rounded-full bg-yemma-gold hover:bg-yemma-gold-light text-yemma-dark font-bold text-[10px] uppercase tracking-wider transition-colors shadow"
-                    >
-                      Voir Carte
-                    </Link>
-                  </div>
-                </div>
-
-              </div>
-
-            </div>
-
           </div>
+
+          <img
+            src="/images/hero-festin-marocain.png"
+            alt="Tajine d'agneau aux pruneaux et couscous YEMMA"
+            className="w-full h-64 sm:h-80 lg:h-[420px] object-cover rounded-3xl"
+            loading="eager"
+          />
         </div>
       </section>
 
