@@ -1,20 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { CATEGORY_ORDER, STATIC_PRODUCTS, hasPriceToConfirm } from '@/lib/catalog';
-import { ArrowRight, Search, AlertCircle } from 'lucide-react';
+import {
+  CATEGORY_ORDER,
+  STATIC_CATEGORIES,
+  STATIC_PRODUCTS,
+  getSignatureProducts,
+  hasPriceToConfirm,
+} from '@/lib/catalog';
+import {
+  ArrowRight,
+  Search,
+  X,
+  Clock,
+  Star,
+  ChefHat,
+  Truck,
+  ShoppingBag,
+  MousePointerClick,
+  MessageCircle,
+} from 'lucide-react';
 
 const CATEGORY_FILTERS = [
-  { value: 'all', label: 'Tous les produits' },
+  { value: 'all', label: 'Tout' },
   { value: 'snacks', label: 'Snacks' },
   { value: 'plats', label: 'Plats' },
   { value: 'salades', label: 'Salades' },
 ] as const;
 
 type CategoryFilter = (typeof CATEGORY_FILTERS)[number]['value'];
+
+const IMG = '/images/produits';
+
+/** Photo d'illustration de chaque catégorie. */
+const CATEGORY_IMAGES: Record<string, string> = {
+  snacks: `${IMG}/msemen.jpg`,
+  plats: `${IMG}/tajine-agneau-pruneaux-abricots.jpg`,
+  salades: `${IMG}/zaalouk-aubergine-poivron.jpg`,
+};
+
+const SIGNATURES = getSignatureProducts();
+const SIGNATURE_SLUGS = new Set(SIGNATURES.map((p) => p.slug));
+const FEATURED: Product | undefined = SIGNATURES[0];
+
+const STEPS = [
+  { icon: MousePointerClick, title: 'Choisissez', text: 'Un plat, sa farce, sa taille ou son format.' },
+  { icon: ShoppingBag, title: 'Commandez', text: 'Ajoutez au panier et indiquez la date souhaitée.' },
+  { icon: Truck, title: 'Savourez', text: 'Préparé à la commande, livré dans le Grand Tunis.' },
+];
 
 function minPrice(p: Product): number {
   return Math.min(...p.variants.map((variant) => variant.discounted_price ?? variant.price));
@@ -30,191 +66,412 @@ function countFor(value: CategoryFilter): number {
     : STATIC_PRODUCTS.filter((p) => p.category === value).length;
 }
 
-export default function MenuPage() {
-  const products: Product[] = STATIC_PRODUCTS;
-  const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const loading = false;
-  const loadError: string | null = null;
+/** Petit texte d'aide sous le prix : farces, formats ou unité. */
+function optionsHint(p: Product): string | null {
+  if (p.fillings?.length) return `${p.fillings.length} farces au choix`;
+  if (p.variants.length > 1) return `${p.variants.length} formats`;
+  return null;
+}
 
-  const filteredProducts = products
-    .filter((p) => {
-    if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      p.name.toLowerCase().includes(query) ||
-      (p.description && p.description.toLowerCase().includes(query))
-    );
-    })
-    .sort((a, b) => categoryRank(a) - categoryRank(b) || minPrice(a) - minPrice(b));
-  const hasActiveFilters = selectedCategory !== 'all' || searchQuery.length > 0;
+function priceSuffix(p: Product): string {
+  return p.variants.length === 1 && p.variants[0].unit === 'kilo' ? ' / kg' : '';
+}
+
+function ProductCard({ p }: { p: Product }) {
+  const available =
+    p.is_available && p.variants.some((variant) => variant.is_available && variant.in_stock !== false);
+  const image =
+    p.images?.find((img) => img.is_main && img.image_url)?.image_url ||
+    p.images?.find((img) => img.image_url)?.image_url;
+  const hint = optionsHint(p);
 
   return (
-    <div className="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-12">
-      {/* Header Banner */}
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <div className="inline-flex items-center space-x-2 text-yemma-gold text-xs font-bold uppercase tracking-[0.2em]">
-          <span>۞</span>
-          <span>Carte Gastronomique & Prix Officiels</span>
-        </div>
-        <h1 className="font-serif text-4xl sm:text-6xl font-bold text-yemma-green">
-          Le Menu de la Maison
-        </h1>
-        <div className="gold-divider w-28 mx-auto my-3" />
-        <p className="text-sm sm:text-base text-yemma-dark/80 font-light leading-relaxed">
-          Chaque plat est confectionné sur commande avec des ingrédients frais du jour. Choisissez vos mets préférés pour votre repas ou réception.
+    <Link
+      href={`/produits/${p.slug}`}
+      className="group flex flex-col overflow-hidden rounded-3xl bg-white border border-yemma-gold/15 shadow-card hover:shadow-luxury hover:-translate-y-1 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yemma-gold"
+    >
+      <div className="relative aspect-[4/3] overflow-hidden bg-yemma-green/10">
+        <img
+          src={resolveProductImageUrl(image)}
+          alt={p.name}
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+        />
+        {p.taste && (
+          <span className="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-semibold text-yemma-green">
+            {p.taste}
+          </span>
+        )}
+        {SIGNATURE_SLUGS.has(p.slug) && (
+          <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-yemma-gold px-3 py-1 text-[11px] font-bold text-yemma-dark shadow">
+            <Star className="w-3 h-3 fill-current" />
+            Signature
+          </span>
+        )}
+        {!available && (
+          <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-bold uppercase tracking-widest">
+            Indisponible
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <h3 className="font-serif text-xl font-bold leading-snug text-yemma-green group-hover:text-yemma-terracotta transition-colors">
+          {p.name}
+        </h3>
+        <p className="mt-2 text-sm text-yemma-dark/65 font-light leading-relaxed line-clamp-2">
+          {p.description}
         </p>
-      </div>
 
-      {/* Recherche */}
-      <div className="space-y-6">
-        {/* Barre de Recherche */}
-        <div className="max-w-md mx-auto relative">
-          <Search className="w-4 h-4 text-yemma-dark/40 absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Rechercher une pastilla, un tajine, un ingrédient..."
-            className="w-full pl-11 pr-4 py-3 rounded-full border border-yemma-gold/30 bg-white focus:outline-none focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 text-xs sm:text-sm shadow-sm transition-all"
-          />
+        {p.preorder_delay_days ? (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-yemma-dark/55">
+            <Clock className="w-3.5 h-3.5 text-yemma-gold" />
+            À commander {p.preorder_delay_days} jour{p.preorder_delay_days > 1 ? 's' : ''} avant
+          </p>
+        ) : null}
+
+        <div className="mt-auto pt-5 flex items-end justify-between gap-3">
+          <div>
+            <span className="block text-[11px] text-yemma-dark/50">
+              {p.variants.length > 1 ? 'À partir de' : 'Prix'}
+            </span>
+            <span className="text-lg font-bold text-yemma-terracotta">
+              {minPrice(p).toFixed(3)} TND
+              <span className="text-xs font-semibold text-yemma-dark/50">{priceSuffix(p)}</span>
+            </span>
+            {(hint || hasPriceToConfirm(p)) && (
+              <span className="block text-[11px] text-yemma-dark/50">
+                {[hint, hasPriceToConfirm(p) ? 'prix à confirmer' : null].filter(Boolean).join(' · ')}
+              </span>
+            )}
+          </div>
+          <span
+            aria-hidden
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-yemma-green text-yemma-gold transition-transform group-hover:translate-x-0.5"
+          >
+            <ArrowRight className="w-4 h-4" />
+          </span>
         </div>
+      </div>
+    </Link>
+  );
+}
+
+function ProductGrid({ products }: { products: Product[] }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {products.map((p) => (
+        <ProductCard key={p.id} p={p} />
+      ))}
+    </div>
+  );
+}
+
+export default function MenuPage() {
+  const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const query = searchQuery.trim().toLowerCase();
+  const filteredProducts = STATIC_PRODUCTS.filter((p) => {
+    if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
+    if (!query) return true;
+    return (
+      p.name.toLowerCase().includes(query) ||
+      (p.description ?? '').toLowerCase().includes(query) ||
+      (p.ingredients ?? '').toLowerCase().includes(query)
+    );
+  }).sort((a, b) => categoryRank(a) - categoryRank(b) || minPrice(a) - minPrice(b));
+
+  // Vue « Tout » sans recherche : la carte est rangée par catégorie
+  const groupByCategory = selectedCategory === 'all' && !query;
+  const groups = STATIC_CATEGORIES.map((category) => ({
+    category,
+    products: filteredProducts.filter((p) => p.category === category.slug),
+  })).filter((group) => group.products.length > 0);
+
+  const resetFilters = () => {
+    setSelectedCategory('all');
+    setSearchQuery('');
+  };
+
+  // Tuile de catégorie : filtre puis descend jusqu'à la liste
+  const showCategory = (value: CategoryFilter) => {
+    setSelectedCategory(value);
+    setSearchQuery('');
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return (
+    <div>
+      {/* Bannière */}
+      <section className="relative overflow-hidden bg-yemma-green-dark text-yemma-ivory">
+        <img
+          src="/images/hero-festin-marocain.png"
+          alt=""
+          aria-hidden
+          className="absolute inset-0 h-full w-full object-cover opacity-35"
+        />
         <div
-          role="group"
-          aria-label="Filtrer les produits par catégorie"
-          className="flex flex-wrap items-center justify-center gap-2.5"
-        >
-          {CATEGORY_FILTERS.map((category) => {
-            const isSelected = selectedCategory === category.value;
+          aria-hidden
+          className="absolute inset-0 bg-gradient-to-r from-yemma-green-dark via-yemma-green-dark/85 to-yemma-green-dark/30"
+        />
+        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
+          <p className="inline-flex items-center gap-3 text-yemma-gold text-xs font-semibold uppercase tracking-[0.25em]">
+            <span aria-hidden className="h-px w-8 bg-yemma-gold/70" />
+            La carte
+          </p>
+          <h1 className="mt-5 max-w-2xl font-serif text-4xl sm:text-6xl font-bold tracking-tight leading-[1.05]">
+            Notre carte, <span className="text-yemma-gold italic font-normal">faite maison.</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-base sm:text-lg text-yemma-ivory/75 font-light leading-relaxed">
+            Snacks, plats mijotés et salades cuites, préparés à la commande avec des produits frais.
+          </p>
+          <ul className="mt-8 flex flex-wrap gap-3 text-sm">
+            {[
+              { icon: ChefHat, text: `${STATIC_PRODUCTS.length} spécialités maison` },
+              { icon: Clock, text: 'Précommande 24–48 h' },
+              { icon: Truck, text: 'Livraison Grand Tunis' },
+            ].map(({ icon: Icon, text }) => (
+              <li
+                key={text}
+                className="inline-flex items-center gap-2 rounded-full border border-yemma-ivory/15 bg-white/5 backdrop-blur px-4 py-2"
+              >
+                <Icon className="w-4 h-4 text-yemma-gold" />
+                {text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
-            return (
+      <div className="px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        <div className="max-w-6xl mx-auto">
+          {/* Catégories illustrées */}
+          <div className="grid grid-cols-3 gap-3 sm:gap-6">
+            {STATIC_CATEGORIES.map((category) => (
               <button
-                key={category.value}
+                key={category.slug}
                 type="button"
-                aria-pressed={isSelected}
-                onClick={() => setSelectedCategory(category.value)}
-                className={`rounded-full border px-5 py-2.5 text-xs font-bold tracking-wider uppercase transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yemma-gold ${
-                  isSelected
-                    ? 'bg-yemma-green text-yemma-gold shadow-luxury-gold border-yemma-gold/60 scale-105'
-                    : 'bg-white text-yemma-dark/75 hover:bg-yemma-ivory border-yemma-gold/20'
-                }`}
+                onClick={() => showCategory(category.slug as CategoryFilter)}
+                className="group relative aspect-[3/4] sm:aspect-[4/3] overflow-hidden rounded-2xl sm:rounded-3xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yemma-gold"
               >
-                {category.label} ({countFor(category.value)})
+                <img
+                  src={CATEGORY_IMAGES[category.slug]}
+                  alt=""
+                  aria-hidden
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+                <span
+                  aria-hidden
+                  className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
+                />
+                <span className="absolute inset-x-0 bottom-0 p-3 sm:p-6 text-white">
+                  <span className="block font-serif text-lg sm:text-3xl font-bold">{category.name}</span>
+                  <span className="mt-0.5 hidden sm:block text-sm text-white/75">{category.description}</span>
+                  <span className="mt-1 sm:mt-3 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-yemma-gold">
+                    {countFor(category.slug as CategoryFilter)} plats
+                    <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </span>
               </button>
-            );
-          })}
-        </div>
-      </div>
+            ))}
+          </div>
 
-      {/* Grille des Plats */}
-      {loading ? (
-        <div className="py-24 text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-yemma-gold border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="font-serif text-lg text-yemma-green">
-            Préparation de la carte en cours...
-          </p>
-        </div>
-      ) : filteredProducts.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-2xl border border-yemma-gold/20 p-8 space-y-3">
-          <AlertCircle className="w-8 h-8 text-yemma-terracotta mx-auto" />
-          <h3 className="font-serif text-xl font-bold text-yemma-green">
-            {loadError ? 'Menu indisponible' : 'Aucun plat ne correspond à votre recherche'}
-          </h3>
-          <p className="text-xs text-yemma-dark/60 font-light">
-            {loadError ||
-              (hasActiveFilters
-                ? 'Aucun produit ne correspond à votre sélection. Essayez une autre catégorie ou recherche.'
-                : 'Aucun produit n’est disponible pour le moment.')}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-          {filteredProducts.map((p) => {
-            const defaultVariant =
-              p.variants.find((variant) => variant.is_default) || p.variants[0];
-            const availableVariants = p.variants.filter(
-              (variant) => variant.is_available && variant.in_stock !== false,
-            );
-            const displayPrice = Math.min(
-              ...p.variants.map((variant) => variant.discounted_price ?? variant.price),
-            );
-            const mainImage =
-              p.images?.find((image) => image.is_main && image.image_url)?.image_url ||
-              p.images?.find((image) => image.image_url)?.image_url;
-
-            return (
-              <div
-                key={p.id}
-                className="bg-white rounded-2xl border border-yemma-gold/25 overflow-hidden shadow-luxury hover:shadow-luxury-hover hover:-translate-y-1 transition-all duration-300 flex flex-col group"
-              >
-                {/* Image */}
-                <div className="h-64 bg-yemma-green/10 relative overflow-hidden">
-                  <img
-                    src={resolveProductImageUrl(mainImage)}
-                    alt={p.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                  />
-                  {(!p.is_available || availableVariants.length === 0) && (
-                    <span className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex items-center justify-center text-white text-xs font-bold tracking-widest uppercase px-4 text-center">
-                      Momentanément indisponible
-                    </span>
-                  )}
-                  {hasPriceToConfirm(p) && (
-                    <span className="absolute top-3 right-3 bg-yemma-terracotta/90 text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm">
-                      Prix à confirmer
-                    </span>
-                  )}
-                  {p.variants && p.variants.length > 1 && (
-                    <span className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-md text-yemma-green text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm">
-                      {p.fillings?.length
-                        ? `${p.fillings.length} farces au choix`
-                        : `${p.variants.length} formats disponibles`}
-                    </span>
-                  )}
-                </div>
-
-                {/* Content */}
-                <div className="p-7 flex-grow flex flex-col justify-between space-y-4">
-                  <div className="space-y-2">
-                    <h3 className="font-serif text-2xl font-bold text-yemma-green group-hover:text-yemma-terracotta transition-colors leading-snug">
-                      {p.name}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-yemma-dark/70 line-clamp-3 leading-relaxed font-light">
-                      {p.description}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 border-t border-yemma-ivory-dark flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase tracking-wider text-yemma-dark/50 block font-light">
-                        {p.variants.length > 1 ? 'À partir de' : 'Prix'}
+          {/* Coup de cœur */}
+          {FEATURED && (
+            <Link
+              href={`/produits/${FEATURED.slug}`}
+              className="group mt-10 sm:mt-14 grid grid-cols-1 md:grid-cols-2 overflow-hidden rounded-3xl bg-white border border-yemma-gold/20 shadow-card hover:shadow-luxury transition-shadow"
+            >
+              <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[340px] overflow-hidden">
+                <img
+                  src={resolveProductImageUrl(FEATURED.images[0]?.image_url)}
+                  alt={FEATURED.name}
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+              </div>
+              <div className="p-7 sm:p-10 flex flex-col justify-center">
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-yemma-gold/15 px-3 py-1 text-xs font-bold text-yemma-terracotta">
+                  <Star className="w-3.5 h-3.5 fill-current" />
+                  Le coup de cœur de la maison
+                </span>
+                <h2 className="mt-4 font-serif text-3xl sm:text-4xl font-bold text-yemma-green">
+                  {FEATURED.name}
+                </h2>
+                <p className="mt-3 text-sm sm:text-base text-yemma-dark/70 font-light leading-relaxed line-clamp-3">
+                  {FEATURED.description}
+                </p>
+                {FEATURED.fillings?.length ? (
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {FEATURED.fillings.map((filling) => (
+                      <span
+                        key={filling.name}
+                        className="rounded-full border border-yemma-gold/30 px-3 py-1 text-xs font-semibold text-yemma-green"
+                      >
+                        {filling.name}
                       </span>
-                      <span className="text-lg font-bold text-yemma-terracotta">
-                        {Number(displayPrice).toFixed(3)}{' '}
-                        <span className="text-xs font-semibold">TND</span>
-                      </span>
-                      {p.discount_percent ? (
-                        <span className="block text-xs text-yemma-dark/50 line-through">
-                          {Number(defaultVariant?.price || 0).toFixed(3)} TND
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <Link
-                      href={`/produits/${p.slug}`}
-                      className="px-5 py-2.5 rounded-full bg-yemma-green hover:bg-yemma-green-light text-yemma-gold text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 shadow-sm"
-                    >
-                      <span>Commander</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+                    ))}
                   </div>
+                ) : null}
+                <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
+                  <span>
+                    <span className="block text-xs text-yemma-dark/50">À partir de</span>
+                    <span className="text-2xl font-bold text-yemma-terracotta">
+                      {minPrice(FEATURED).toFixed(3)} TND
+                    </span>
+                  </span>
+                  <span className="inline-flex h-12 items-center gap-2 rounded-full bg-yemma-green px-6 text-sm font-bold text-yemma-gold group-hover:bg-yemma-green-light transition-colors">
+                    {FEATURED.fillings?.length ? 'Composer le mien' : 'Commander'}
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
                 </div>
               </div>
-            );
-          })}
+            </Link>
+          )}
+
+          {/* Filtres + recherche */}
+          <div
+            ref={listRef}
+            className="scroll-mt-28 mt-14 sm:mt-16 flex flex-col-reverse gap-4 md:flex-row md:items-center md:justify-between"
+          >
+            <div
+              role="group"
+              aria-label="Filtrer par catégorie"
+              className="-mx-4 px-4 flex gap-2 overflow-x-auto md:mx-0 md:px-0 [scrollbar-width:none]"
+            >
+              {CATEGORY_FILTERS.map((category) => {
+                const isSelected = selectedCategory === category.value;
+                return (
+                  <button
+                    key={category.value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedCategory(category.value)}
+                    className={`flex-shrink-0 h-10 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yemma-gold ${
+                      isSelected
+                        ? 'bg-yemma-green text-yemma-ivory'
+                        : 'bg-white text-yemma-dark/70 border border-yemma-gold/20 hover:border-yemma-gold/60'
+                    }`}
+                  >
+                    {category.label}
+                    <span className={`ml-1.5 text-xs ${isSelected ? 'text-yemma-gold' : 'text-yemma-dark/40'}`}>
+                      {countFor(category.value)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative w-full md:w-80">
+              <Search className="w-4 h-4 text-yemma-dark/40 absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                aria-label="Rechercher un plat"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher un plat, un ingrédient…"
+                className="w-full h-11 pl-11 pr-10 rounded-full border border-yemma-gold/25 bg-white text-sm focus:outline-none focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Effacer la recherche"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-yemma-dark/40 hover:text-yemma-dark"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Plats */}
+          <div className="mt-10">
+            {filteredProducts.length === 0 ? (
+              <div className="py-16 text-center rounded-3xl bg-white border border-yemma-gold/15">
+                <h2 className="font-serif text-xl font-bold text-yemma-green">Aucun plat trouvé</h2>
+                <p className="mt-2 text-sm text-yemma-dark/60">
+                  Essayez un autre mot ou une autre catégorie.
+                </p>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-6 h-10 px-6 rounded-full bg-yemma-green text-yemma-ivory text-sm font-semibold"
+                >
+                  Voir toute la carte
+                </button>
+              </div>
+            ) : groupByCategory ? (
+              <div className="space-y-14">
+                {groups.map(({ category, products }) => (
+                  <section key={category.slug} aria-labelledby={`cat-${category.slug}`}>
+                    <div className="mb-6 flex items-end justify-between gap-4 border-b border-yemma-gold/20 pb-4">
+                      <div>
+                        <span className="text-xs font-semibold uppercase tracking-[0.2em] text-yemma-gold">
+                          {products.length} plat{products.length > 1 ? 's' : ''}
+                        </span>
+                        <h2
+                          id={`cat-${category.slug}`}
+                          className="mt-1 font-serif text-2xl sm:text-3xl font-bold text-yemma-green"
+                        >
+                          {category.name}
+                        </h2>
+                      </div>
+                      {category.description && (
+                        <p className="hidden sm:block text-sm text-yemma-dark/55">{category.description}</p>
+                      )}
+                    </div>
+                    <ProductGrid products={products} />
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <>
+                <p className="mb-6 text-sm text-yemma-dark/55" role="status">
+                  {filteredProducts.length} plat{filteredProducts.length > 1 ? 's' : ''}
+                </p>
+                <ProductGrid products={filteredProducts} />
+              </>
+            )}
+          </div>
+
+          {/* Comment commander */}
+          <section className="mt-20 rounded-3xl bg-yemma-green-dark text-yemma-ivory p-8 sm:p-12">
+            <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-sm">
+                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-yemma-gold">
+                  Comment commander
+                </p>
+                <h2 className="mt-3 font-serif text-3xl font-bold">Simple comme 1, 2, 3</h2>
+                <a
+                  href="https://wa.me/21693080722"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-[#25D366] px-5 text-sm font-bold text-white hover:brightness-95"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Une question ? WhatsApp
+                </a>
+              </div>
+              <ol className="grid flex-1 grid-cols-1 sm:grid-cols-3 gap-4 lg:max-w-2xl">
+                {STEPS.map(({ icon: Icon, title, text }, index) => (
+                  <li key={title} className="rounded-2xl bg-white/5 border border-yemma-ivory/10 p-5">
+                    <span className="flex items-center justify-between">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-yemma-gold text-yemma-dark">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <span className="font-serif text-3xl font-bold text-yemma-ivory/15">0{index + 1}</span>
+                    </span>
+                    <span className="mt-4 block font-bold">{title}</span>
+                    <span className="mt-1 block text-sm text-yemma-ivory/65">{text}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
         </div>
-      )}
+      </div>
     </div>
   );
 }
