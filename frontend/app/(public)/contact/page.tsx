@@ -1,26 +1,75 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Send, CheckCircle2, Phone, Mail, Instagram, MessageCircle, Clock, MapPin } from 'lucide-react';
+import {
+  Send,
+  CheckCircle2,
+  Mail,
+  Instagram,
+  MessageCircle,
+  Clock,
+  MapPin,
+  ArrowUpRight,
+} from 'lucide-react';
 import { API_URL } from '@/lib/api';
 
-export default function ContactPage() {
-  const [formData, setFormData] = useState({
-    name: '',
-    contact_phone: '',
-    contact_email: '',
-    message: '',
-  });
+const WHATSAPP_NUMBER = '21693080722';
+const WHATSAPP_DISPLAY = '+216 93 080 722';
+const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+  'Bonjour YEMMA, j’ai une question :',
+)}`;
 
+const CHANNELS = [
+  {
+    icon: Mail,
+    label: 'E-mail',
+    value: 'contact@yemma.tn',
+    hint: 'Devis, partenariats et factures',
+    href: 'mailto:contact@yemma.tn',
+    external: false,
+  },
+  {
+    icon: Instagram,
+    label: 'Instagram',
+    value: '@yemma_tunis',
+    hint: 'Nos plats et événements en images',
+    href: 'https://instagram.com/yemma_tunis',
+    external: true,
+  },
+];
+
+const INFOS = [
+  { icon: Clock, text: 'Précommandes 24 h à 48 h à l’avance' },
+  { icon: MapPin, text: 'Livraison dans le Grand Tunis' },
+];
+
+const EMPTY_FORM = { name: '', contact_phone: '', contact_email: '', message: '' };
+
+const inputClass =
+  'w-full h-12 px-4 rounded-xl border border-yemma-ivory-dark bg-yemma-ivory/40 text-sm text-yemma-dark placeholder:text-yemma-dark/40 focus:bg-white focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none transition-colors';
+const labelClass = 'block text-sm font-semibold text-yemma-dark mb-1.5';
+
+export default function ContactPage() {
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const update = (field: keyof typeof EMPTY_FORM) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setFormData({ ...formData, [field]: e.target.value });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMsg(null);
 
+    // Sans téléphone ni e-mail, l'équipe ne peut pas répondre
+    if (!formData.contact_phone.trim() && !formData.contact_email.trim()) {
+      setErrorMsg('Indiquez un numéro de téléphone ou une adresse e-mail pour que l’on puisse vous répondre.');
+      return;
+    }
+
+    setLoading(true);
     try {
       const res = await fetch(`${API_URL}/contact`, {
         method: 'POST',
@@ -30,192 +79,212 @@ export default function ContactPage() {
 
       if (res.ok) {
         setSubmitted(true);
+        setFormData(EMPTY_FORM);
       } else {
-        const err = await res.json();
-        setErrorMsg(err.detail || 'Erreur lors de l’envoi du message.');
+        const err = await res.json().catch(() => ({}));
+        setErrorMsg(err.detail || 'Le message n’a pas pu être envoyé. Réessayez ou écrivez-nous sur WhatsApp.');
       }
     } catch {
-      setSubmitted(true);
+      setErrorMsg('Le message n’a pas pu être envoyé. Réessayez ou écrivez-nous sur WhatsApp.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-16">
-      {/* Header */}
-      <div className="text-center max-w-2xl mx-auto space-y-4">
-        <div className="inline-flex items-center space-x-2 text-yemma-gold text-xs font-bold uppercase tracking-[0.25em]">
-          <span>۞</span>
-          <span>Conciergerie & Service Clientèle</span>
-        </div>
-        <h1 className="font-serif text-4xl sm:text-6xl font-bold text-yemma-green">
-          Prendre Contact
-        </h1>
-        <div className="gold-divider w-28 mx-auto my-3" />
-        <p className="text-sm sm:text-base text-yemma-dark/80 font-light leading-relaxed">
-          Une question sur un plat, une allergie, ou un conseil personnalisé pour votre commande ? Notre équipe vous répond avec attention.
-        </p>
-      </div>
+    <div className="px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+      <div className="max-w-6xl mx-auto">
+        {/* En-tête */}
+        <header className="max-w-2xl">
+          <p className="inline-flex items-center gap-3 text-yemma-gold text-xs font-semibold uppercase tracking-[0.25em]">
+            <span aria-hidden className="h-px w-8 bg-yemma-gold/70" />
+            Contact
+          </p>
+          <h1 className="mt-5 font-serif text-4xl sm:text-5xl font-bold tracking-tight text-yemma-green">
+            Parlons de votre commande
+          </h1>
+          <p className="mt-4 text-base sm:text-lg text-yemma-dark/70 font-light leading-relaxed">
+            Une question sur un plat, une allergie ou une réception à organiser ? Écrivez-nous,
+            nous vous répondons rapidement.
+          </p>
+        </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {/* Colonne Coordonnées */}
-        <div className="space-y-5">
-          {/* WhatsApp Direct */}
-          <div className="p-6 bg-white rounded-2xl border border-yemma-gold/25 shadow-card space-y-3 hover:border-yemma-gold transition-colors">
-            <div className="w-12 h-12 rounded-xl bg-[#25D366]/10 text-[#25D366] flex items-center justify-center">
-              <MessageCircle className="w-6 h-6" />
-            </div>
-            <h3 className="font-serif text-xl font-bold text-yemma-green">
-              WhatsApp Concierge
-            </h3>
-            <p className="text-xs text-yemma-dark/70 font-light leading-relaxed">
-              Le moyen le plus direct et rapide pour échanger avec notre traiteur.
-            </p>
-            <a
-              href="https://wa.me/21693080722"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block text-sm font-bold text-yemma-green hover:text-yemma-gold transition-colors pt-1"
-            >
-              +216 93 080 722 →
-            </a>
-          </div>
-
-          {/* Email Officiel */}
-          <div className="p-6 bg-white rounded-2xl border border-yemma-gold/25 shadow-card space-y-3 hover:border-yemma-gold transition-colors">
-            <div className="w-12 h-12 rounded-xl bg-yemma-green/10 text-yemma-green flex items-center justify-center">
-              <Mail className="w-6 h-6" />
-            </div>
-            <h3 className="font-serif text-xl font-bold text-yemma-green">
-              Courrier Électronique
-            </h3>
-            <p className="text-xs text-yemma-dark/70 font-light leading-relaxed">
-              Pour les devis institutionnels, partenariats et factures.
-            </p>
-            <a
-              href="mailto:contact@yemma.tn"
-              className="inline-block text-sm font-bold text-yemma-green hover:text-yemma-gold transition-colors pt-1"
-            >
-              contact@yemma.tn →
-            </a>
-          </div>
-
-          {/* Instagram */}
-          <div className="p-6 bg-white rounded-2xl border border-yemma-gold/25 shadow-card space-y-3 hover:border-yemma-gold transition-colors">
-            <div className="w-12 h-12 rounded-xl bg-yemma-terracotta/10 text-yemma-terracotta flex items-center justify-center">
-              <Instagram className="w-6 h-6" />
-            </div>
-            <h3 className="font-serif text-xl font-bold text-yemma-green">
-              Instagram YEMMA
-            </h3>
-            <p className="text-xs text-yemma-dark/70 font-light leading-relaxed">
-              Retrouvez nos réalisations culinaires et événements en images.
-            </p>
-            <a
-              href="https://instagram.com/yemma_tunis"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block text-sm font-bold text-yemma-green hover:text-yemma-gold transition-colors pt-1"
-            >
-              @yemma_tunis →
-            </a>
-          </div>
-        </div>
-
-        {/* Formulaire de Contact */}
-        <div className="md:col-span-2">
-          {submitted ? (
-            <div className="bg-white p-10 sm:p-14 rounded-3xl border border-yemma-gold/30 shadow-luxury text-center space-y-6">
-              <div className="w-20 h-20 rounded-full bg-yemma-green/10 flex items-center justify-center mx-auto text-yemma-green">
-                <CheckCircle2 className="w-12 h-12" />
-              </div>
-              <div className="space-y-2">
-                <h2 className="font-serif text-3xl font-bold text-yemma-green">
-                  Message envoyé avec succès
-                </h2>
-                <p className="text-sm text-yemma-dark/80 font-light max-w-md mx-auto leading-relaxed">
-                  Merci de votre confiance. Notre équipe vous répondra dans les plus brefs délais.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <form
-              onSubmit={handleSubmit}
-              className="bg-white p-8 sm:p-12 rounded-3xl border border-yemma-gold/25 shadow-luxury space-y-6"
-            >
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                  Votre nom complet *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm"
-                  placeholder="Ex. Leila Ben Youssef"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                    Numéro de téléphone
-                  </label>
-                  <input
-                    type="tel"
-                    value={formData.contact_phone}
-                    onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm"
-                    placeholder="Votre numéro avec indicatif (+216)"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                    Adresse e-mail
-                  </label>
-                  <input
-                    type="email"
-                    value={formData.contact_email}
-                    onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm"
-                    placeholder="leila@example.com"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                  Votre message ou demande particulière *
-                </label>
-                <textarea
-                  rows={5}
-                  required
-                  value={formData.message}
-                  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm"
-                  placeholder="Expliquez-nous votre besoin, le nombre de personnes ou vos questions..."
-                />
-              </div>
-
-              {errorMsg && (
-                <div className="text-xs text-red-700 bg-red-50 p-3 rounded-xl border border-red-200">
-                  {errorMsg}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-4 px-8 rounded-full bg-gradient-to-r from-yemma-gold-light via-yemma-gold to-yemma-gold-dark text-yemma-dark font-bold text-xs uppercase tracking-widest shadow-luxury-gold hover:scale-102 active:scale-98 transition-all flex items-center justify-center space-x-2 disabled:opacity-50"
+        <div className="mt-12 grid grid-cols-1 lg:grid-cols-5 gap-6 lg:gap-8 items-start">
+          {/* Coordonnées */}
+          <aside className="lg:col-span-2 space-y-6">
+            {/* WhatsApp : canal principal */}
+            <div className="rounded-3xl bg-yemma-green-dark text-yemma-ivory p-7 sm:p-8">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#25D366]/15 text-[#25D366]">
+                <MessageCircle className="w-5 h-5" />
+              </span>
+              <h2 className="mt-5 font-serif text-2xl font-bold">Le plus rapide : WhatsApp</h2>
+              <p className="mt-2 text-sm text-yemma-ivory/70 font-light leading-relaxed">
+                Commandes, questions ou devis : échangez directement avec notre équipe.
+              </p>
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 h-12 w-full rounded-full bg-[#25D366] hover:brightness-95 text-white font-bold text-sm flex items-center justify-center gap-2 transition"
               >
-                <Send className="w-4 h-4" />
-                <span>{loading ? 'Transmission en cours...' : 'Envoyer mon Message'}</span>
-              </button>
-            </form>
-          )}
+                <MessageCircle className="w-4 h-4" />
+                Écrire sur WhatsApp
+              </a>
+              <p className="mt-3 text-center text-sm text-yemma-ivory/60">{WHATSAPP_DISPLAY}</p>
+            </div>
+
+            {/* Autres canaux */}
+            <ul className="rounded-3xl bg-white border border-yemma-gold/20 divide-y divide-yemma-ivory-dark">
+              {CHANNELS.map(({ icon: Icon, label, value, hint, href, external }) => (
+                <li key={label}>
+                  <a
+                    href={href}
+                    {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                    className="group flex items-center gap-4 p-5 hover:bg-yemma-ivory/60 transition-colors first:rounded-t-3xl last:rounded-b-3xl"
+                  >
+                    <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-yemma-green/10 text-yemma-green">
+                      <Icon className="w-[18px] h-[18px]" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs text-yemma-dark/55">{label}</span>
+                      <span className="block text-sm font-bold text-yemma-green truncate">{value}</span>
+                      <span className="block text-xs text-yemma-dark/55">{hint}</span>
+                    </span>
+                    <ArrowUpRight className="w-4 h-4 text-yemma-dark/30 group-hover:text-yemma-gold transition-colors" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+
+            {/* Infos pratiques */}
+            <ul className="space-y-3 px-1">
+              {INFOS.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-3 text-sm text-yemma-dark/70">
+                  <Icon className="w-4 h-4 text-yemma-gold flex-shrink-0" />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </aside>
+
+          {/* Formulaire */}
+          <section className="lg:col-span-3 rounded-3xl bg-white border border-yemma-gold/20 shadow-card p-7 sm:p-10">
+            {submitted ? (
+              <div className="py-10 text-center" role="status">
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-yemma-green/10 text-yemma-green">
+                  <CheckCircle2 className="w-8 h-8" />
+                </span>
+                <h2 className="mt-6 font-serif text-3xl font-bold text-yemma-green">Message envoyé</h2>
+                <p className="mt-3 text-sm text-yemma-dark/70 font-light max-w-sm mx-auto leading-relaxed">
+                  Merci ! Notre équipe vous répond dans les plus brefs délais.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSubmitted(false)}
+                  className="mt-8 text-sm font-semibold text-yemma-green underline underline-offset-4 hover:text-yemma-gold"
+                >
+                  Envoyer un autre message
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} noValidate={false} className="space-y-5">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold text-yemma-green">Envoyer un message</h2>
+                  <p className="mt-1 text-sm text-yemma-dark/60">
+                    Les champs marqués d’un * sont obligatoires.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="contact-name" className={labelClass}>
+                    Nom complet *
+                  </label>
+                  <input
+                    id="contact-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={formData.name}
+                    onChange={update('name')}
+                    className={inputClass}
+                    placeholder="Leila Ben Youssef"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div>
+                    <label htmlFor="contact-phone" className={labelClass}>
+                      Téléphone
+                    </label>
+                    <input
+                      id="contact-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      value={formData.contact_phone}
+                      onChange={update('contact_phone')}
+                      className={inputClass}
+                      placeholder="+216 …"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-email" className={labelClass}>
+                      E-mail
+                    </label>
+                    <input
+                      id="contact-email"
+                      type="email"
+                      autoComplete="email"
+                      value={formData.contact_email}
+                      onChange={update('contact_email')}
+                      className={inputClass}
+                      placeholder="leila@exemple.com"
+                    />
+                  </div>
+                </div>
+                <p className="-mt-2 text-xs text-yemma-dark/55">
+                  Indiquez au moins un téléphone ou un e-mail pour recevoir notre réponse.
+                </p>
+
+                <div>
+                  <label htmlFor="contact-message" className={labelClass}>
+                    Votre message *
+                  </label>
+                  <textarea
+                    id="contact-message"
+                    rows={5}
+                    required
+                    value={formData.message}
+                    onChange={update('message')}
+                    className={`${inputClass} h-auto py-3 resize-y`}
+                    placeholder="Votre question, le plat qui vous intéresse, la date ou le nombre de personnes…"
+                  />
+                </div>
+
+                {errorMsg && (
+                  <div className="text-sm text-red-800 bg-red-50 p-4 rounded-xl border border-red-200" role="alert">
+                    {errorMsg}{' '}
+                    <a
+                      href={WHATSAPP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Ouvrir WhatsApp
+                    </a>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="h-12 w-full sm:w-auto sm:px-10 rounded-full bg-yemma-gold hover:bg-yemma-gold-light text-yemma-dark font-bold text-sm shadow-lg shadow-yemma-gold/20 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  <Send className="w-4 h-4" />
+                  {loading ? 'Envoi en cours…' : 'Envoyer le message'}
+                </button>
+              </form>
+            )}
+          </section>
         </div>
       </div>
     </div>
