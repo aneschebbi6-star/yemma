@@ -23,17 +23,17 @@ const CHANNELS = [
   {
     icon: Mail,
     label: 'E-mail',
-    value: 'contact@yemma.tn',
+    value: 'yemmamaison1@gmail.com',
     hint: 'Devis, partenariats et factures',
-    href: 'mailto:contact@yemma.tn',
+    href: 'mailto:yemmamaison1@gmail.com',
     external: false,
   },
   {
     icon: Instagram,
     label: 'Instagram',
-    value: '@yemma_tunis',
+    value: '@yemma.maison',
     hint: 'Nos plats et événements en images',
-    href: 'https://instagram.com/yemma_tunis',
+    href: 'https://www.instagram.com/yemma.maison?utm_source=ig_web_button_share_sheet&cnvx=ZDNlZDc0MzIxNw==',
     external: true,
   },
 ];

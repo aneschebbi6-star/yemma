@@ -26,7 +26,7 @@ export default function YemmaLogo({
     : '#123328';
 
   const sloganColor = isLight
-    ? '#C2934B'
+    ? '#E8C88A'
     : isGold
     ? '#C2934B'
     : '#123328';
@@ -85,7 +85,8 @@ export default function YemmaLogo({
         fontFamily="Didot, 'Times New Roman', Georgia, serif"
         fontSize="190"
         fontWeight="bold"
-        letterSpacing="-9"
+        textLength="610"
+        lengthAdjust="spacingAndGlyphs"
         fill={textColor}
       >
         YEMMA
@@ -105,8 +106,10 @@ export default function YemmaLogo({
         y="658"
         textAnchor="middle"
         fontFamily="Georgia, serif"
-        fontSize="27"
-        letterSpacing="7.5"
+        fontSize="32"
+        letterSpacing="3"
+        textLength="615"
+        lengthAdjust="spacingAndGlyphs"
         fill={sloganColor}
       >
         CUISINE MAROCAINE AUTHENTIQUE

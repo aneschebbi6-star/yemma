@@ -35,7 +35,7 @@ export default function Footer() {
           {/* Brand Identity with Official Logo */}
           <div className="space-y-4">
             <Link href="/" className="inline-block hover:opacity-95 transition-opacity" aria-label="YEMMA — Accueil">
-              <YemmaLogo className="h-16 w-auto" variant="light" />
+              <YemmaLogo className="block h-24 w-auto sm:h-28" variant="light" />
             </Link>
             <p className="text-xs tracking-widest uppercase text-yemma-gold-soft font-semibold">
               Cuisine Marocaine Authentique
@@ -109,11 +109,11 @@ export default function Footer() {
                   Courrier Électronique :
                 </span>
                 <a
-                  href="mailto:contact@yemma.tn"
+                  href="mailto:yemmamaison1@gmail.com"
                   className="inline-flex items-center space-x-1.5 hover:text-yemma-gold transition-colors mt-0.5"
                 >
                   <Mail className="w-3.5 h-3.5 text-yemma-gold" />
-                  <span>contact@yemma.tn</span>
+                  <span>yemmamaison1@gmail.com</span>
                 </a>
               </li>
               <li>
@@ -121,13 +121,13 @@ export default function Footer() {
                   Galerie & Coulisses Instagram :
                 </span>
                 <a
-                  href="https://instagram.com/yemma_tunis"
+                  href="https://www.instagram.com/yemma.maison?utm_source=ig_web_button_share_sheet&cnvx=ZDNlZDc0MzIxNw=="
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center space-x-1.5 hover:text-yemma-gold transition-colors mt-0.5"
                 >
                   <Instagram className="w-3.5 h-3.5 text-yemma-gold" />
-                  <span>@yemma_tunis</span>
+                  <span>@yemma.maison</span>
                 </a>
               </li>
             </ul>
