@@ -35,7 +35,7 @@ export default function Footer() {
           {/* Brand Identity with Official Logo */}
           <div className="space-y-4">
             <Link href="/" className="inline-block hover:opacity-95 transition-opacity" aria-label="YEMMA — Accueil">
-              <YemmaLogo className="block h-24 w-auto sm:h-28" variant="light" />
+              <YemmaLogo className="block h-[4.2rem] w-auto sm:h-[4.9rem]" variant="light" />
             </Link>
             <p className="text-xs tracking-widest uppercase text-yemma-gold-soft font-semibold">
               Cuisine Marocaine Authentique
