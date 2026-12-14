@@ -10,6 +10,8 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@fontsource-variable/playfair-display": "5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
     "clsx": "^2.1.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.453.0",

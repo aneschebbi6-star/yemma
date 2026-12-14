@@ -1,21 +1,8 @@
 import type { Metadata } from 'next';
-import { Playfair_Display, Plus_Jakarta_Sans } from 'next/font/google';
+import '@fontsource-variable/playfair-display/wght.css';
+import '@fontsource-variable/playfair-display/wght-italic.css';
+import '@fontsource-variable/plus-jakarta-sans/wght.css';
 import './globals.css';
-
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  style: ['normal', 'italic'],
-  variable: '--font-serif',
-  display: 'swap',
-});
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700', '800'],
-  variable: '--font-sans',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'YEMMA — Cuisine Marocaine Authentique & Traiteur Gastronomique en Tunisie',
@@ -40,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr" className={`${playfair.variable} ${plusJakarta.variable} scroll-smooth`}>
+    <html lang="fr" className="scroll-smooth">
       <body className="min-h-screen flex flex-col bg-yemma-ivory text-yemma-dark font-sans selection:bg-yemma-gold/30 selection:text-yemma-green antialiased">
         {children}
       </body>

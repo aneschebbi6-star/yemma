@@ -207,3 +207,8 @@ html:has(.delivery-dialog[open]) { overflow: hidden; }
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+:root {
+  --font-serif: 'Playfair Display Variable', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans Variable', Arial, sans-serif;
+}
