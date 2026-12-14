@@ -23,12 +23,16 @@ function toProduct(product: ApiProduct): Product {
   };
 }
 
-async function fetchCatalog<T>(path: string, signal?: AbortSignal, allowNotFound = false): Promise<T | null> {
+async function fetchCatalog<T>(path: string, signal?: AbortSignal, allowNotFound = false, display = false): Promise<T | null> {
+  const base = display && typeof window !== 'undefined' ? '/api/public-catalog' : `${API_URL}/catalog`;
   for (const timeout of [30_000, 12_000]) {
     const deadline = AbortSignal.timeout(timeout);
     const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
     try {
-      const response = await fetch(`${API_URL}/catalog/${path}`, { signal: requestSignal, cache: 'no-store' });
+      const response = await fetch(`${base}/${path}`, {
+        signal: requestSignal,
+        cache: display ? 'default' : 'no-store',
+      });
       if (allowNotFound && response.status === 404) return null;
       if (response.ok) return await response.json();
       if (![502, 503, 504].includes(response.status)) break;
@@ -45,13 +49,17 @@ export async function fetchProducts(signal?: AbortSignal): Promise<Product[]> {
   return products!.map(toProduct);
 }
 
+export async function fetchDisplayProducts(signal?: AbortSignal): Promise<Product[]> {
+  return (await fetchCatalog<ApiProduct[]>('products', signal, false, true))!.map(toProduct);
+}
+
 export async function fetchProduct(slug: string, signal?: AbortSignal): Promise<Product | null> {
-  const product = await fetchCatalog<ApiProduct>(`products/${encodeURIComponent(slug)}`, signal, true);
+  const product = await fetchCatalog<ApiProduct>(`products/${encodeURIComponent(slug)}`, signal, true, true);
   return product && toProduct(product);
 }
 
 export async function fetchCategories(signal?: AbortSignal): Promise<Category[]> {
-  return (await fetchCatalog<Category[]>('categories', signal))!;
+  return (await fetchCatalog<Category[]>('categories', signal, false, true))!;
 }
 
 export function hasPriceToConfirm(product: Product): boolean {

@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Category, Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { fetchCategories, fetchProducts, getSignatureProducts, hasPriceToConfirm, mainProductImage, SIGNATURE_SLUGS } from '@/lib/catalog';
+import { fetchCategories, fetchDisplayProducts, getSignatureProducts, hasPriceToConfirm, mainProductImage, SIGNATURE_SLUGS } from '@/lib/catalog';
 import { useCatalogResource } from '@/lib/use-catalog';
 import {
   ArrowRight,
@@ -153,7 +153,7 @@ export default function MenuPage() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const listRef = useRef<HTMLDivElement>(null);
-  const { data, loading, error, retry } = useCatalogResource(fetchProducts, "products");
+  const { data, loading, error, retry } = useCatalogResource(fetchDisplayProducts, "products");
   const { data: categoryData } = useCatalogResource(fetchCategories, "categories");
   const products = data ?? [];
   const categories = menuCategories(categoryData ?? [], products);

@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { resolveProductImageUrl } from '@/lib/media';
-import { fetchProducts, getSignatureProducts, mainProductImage } from '@/lib/catalog';
+import { fetchDisplayProducts, getSignatureProducts, mainProductImage } from '@/lib/catalog';
 import { useCatalogResource } from '@/lib/use-catalog';
 import {
   ArrowRight,
@@ -25,7 +25,7 @@ export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(true);
-  const { data, loading: signaturesLoading, error: signaturesError, retry } = useCatalogResource(fetchProducts, "products");
+  const { data, loading: signaturesLoading, error: signaturesError, retry } = useCatalogResource(fetchDisplayProducts, "products");
   const signatures = getSignatureProducts(data ?? []);
 
   const togglePlay = () => {
