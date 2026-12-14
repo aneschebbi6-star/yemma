@@ -73,6 +73,17 @@ test('concurrent 401 responses trigger only one redirect and leave room for logo
   assert.equal(events.length, 1);
 });
 
+test('a protected request alone cannot expire an active session', async () => {
+  const redirects = [];
+  const { adminFetch } = load('lib/admin-api.ts', { './admin-destination': destination }, {
+    fetch: async url => new Response(null, { status: url.endsWith('/me') ? 200 : 401 }),
+    window: { location: { pathname: '/admin/dashboard', replace: url => redirects.push(url) } },
+  });
+  const response = await adminFetch('/api/v1/admin/orders');
+  assert.equal(response.status, 401);
+  assert.deepEqual(redirects, []);
+});
+
 test('confirmed logout returns to the public homepage and broadcasts once', () => {
   const redirects = [];
   const signals = [];

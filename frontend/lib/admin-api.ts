@@ -2,6 +2,18 @@ import { adminLoginUrl } from './admin-destination';
 
 export const ADMIN_SESSION_EVENT = 'yemma:admin-session-ended';
 let redirecting = false;
+let sessionVerification: Promise<boolean> | undefined;
+
+function sessionIsExpired() {
+  sessionVerification ??= fetch('/api/v1/admin/auth/me', {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+  }).then(response => response.status === 401, () => false).finally(() => {
+    sessionVerification = undefined;
+  });
+  return sessionVerification;
+}
 
 export function endAdminSession(reason: 'expired' | 'logout', broadcast = false) {
   if (redirecting || window.location.pathname === '/admin/connexion') return;
@@ -24,6 +36,8 @@ export async function adminFetch(url: string, init: RequestInit = {}): Promise<R
     if (csrf) headers.set('X-Yemma-CSRF', csrf.slice('yemma_admin_csrf='.length));
   }
   const response = await fetch(url, { ...init, headers, credentials: 'same-origin', cache: 'no-store' });
-  if (response.status === 401 && !login && !logout) endAdminSession('expired');
+  if (response.status === 401 && !login && !logout && !redirecting) {
+    if (url === '/api/v1/admin/auth/me' || await sessionIsExpired()) endAdminSession('expired');
+  }
   return response;
 }

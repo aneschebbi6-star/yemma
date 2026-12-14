@@ -4,12 +4,10 @@ import { adminDestination } from '@/lib/admin-destination';
 import { adminFetch } from '@/lib/admin-api';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Lock, Mail, ArrowRight, ArrowLeft, LoaderCircle, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -40,7 +38,7 @@ export default function AdminLoginPage() {
 
       if (res.ok) {
         try { localStorage.removeItem('yemma_admin_token'); } catch { /* Legacy token cleanup is best effort. */ }
-        router.replace(adminDestination(new URLSearchParams(window.location.search).get('next')));
+        window.location.replace(adminDestination(new URLSearchParams(window.location.search).get('next')));
       } else if (res.status === 401) {
         setErrorMsg('Identifiants administrateur incorrects.');
       } else if (res.status === 429) {
