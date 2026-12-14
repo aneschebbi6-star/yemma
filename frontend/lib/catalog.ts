@@ -24,10 +24,20 @@ function toProduct(product: ApiProduct): Product {
 }
 
 async function fetchCatalog<T>(path: string, signal?: AbortSignal, allowNotFound = false): Promise<T | null> {
-  const response = await fetch(`${API_URL}/catalog/${path}`, { signal, cache: 'no-store' });
-  if (allowNotFound && response.status === 404) return null;
-  if (!response.ok) throw new Error('Impossible de charger le catalogue.');
-  return response.json();
+  for (const timeout of [30_000, 12_000]) {
+    const deadline = AbortSignal.timeout(timeout);
+    const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    try {
+      const response = await fetch(`${API_URL}/catalog/${path}`, { signal: requestSignal, cache: 'no-store' });
+      if (allowNotFound && response.status === 404) return null;
+      if (response.ok) return await response.json();
+      if (![502, 503, 504].includes(response.status)) break;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!deadline.aborted && !(error instanceof TypeError)) break;
+    }
+  }
+  throw new Error('Impossible de charger le catalogue.');
 }
 
 export async function fetchProducts(signal?: AbortSignal): Promise<Product[]> {
@@ -40,12 +50,8 @@ export async function fetchProduct(slug: string, signal?: AbortSignal): Promise<
   return product && toProduct(product);
 }
 
-export async function fetchMenu(signal?: AbortSignal) {
-  const [products, categories] = await Promise.all([
-    fetchProducts(signal),
-    fetchCatalog<Category[]>('categories', signal),
-  ]);
-  return { products, categories: categories! };
+export async function fetchCategories(signal?: AbortSignal): Promise<Category[]> {
+  return (await fetchCatalog<Category[]>('categories', signal))!;
 }
 
 export function hasPriceToConfirm(product: Product): boolean {

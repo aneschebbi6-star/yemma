@@ -25,20 +25,20 @@ export default function ProductDetailPage() {
 
 function ProductResource({ slug }: { slug: string }) {
   const load = useCallback((signal: AbortSignal) => fetchProduct(slug, signal), [slug]);
-  const { data: product, loading, error, retry } = useCatalogResource(load);
+  const { data: product, loading, error, retry } = useCatalogResource(load, `product:${slug}`);
 
   if (loading) {
     return (
       <div className="py-32 text-center space-y-4">
         <div className="w-8 h-8 border-2 border-yemma-gold border-t-transparent rounded-full animate-spin mx-auto" />
         <p className="font-serif text-xl text-yemma-green" role="status">
-          Chargement de la fiche gastronomique...
+          Chargement de la fiche. Le serveur peut prendre quelques instants à démarrer.
         </p>
       </div>
     );
   }
 
-  if (error || !product) {
+  if (!product) {
     return (
       <div className="py-24 text-center space-y-4 max-w-md mx-auto">
         <h1 className="font-serif text-3xl font-bold text-yemma-green">{error ? 'Fiche indisponible' : 'Plat introuvable'}</h1>

@@ -25,7 +25,7 @@ export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(true);
-  const { data, loading: signaturesLoading, error: signaturesError, retry } = useCatalogResource(fetchProducts);
+  const { data, loading: signaturesLoading, error: signaturesError, retry } = useCatalogResource(fetchProducts, "products");
   const signatures = getSignatureProducts(data ?? []);
 
   const togglePlay = () => {
@@ -158,7 +158,7 @@ export default function HomePage() {
               className="hidden lg:block absolute -inset-3 translate-x-5 translate-y-5 rounded-[2.25rem] border border-yemma-gold/30"
             />
             <img
-              src="/images/hero-festin-marocain.png"
+              src="/images/hero-festin-marocain.webp"
               alt="Tajine d'agneau aux pruneaux et couscous YEMMA"
               className="relative w-full aspect-[4/3] lg:aspect-[4/5] object-cover rounded-[2rem] shadow-2xl shadow-black/40 ring-1 ring-yemma-gold/25"
               loading="eager"
@@ -215,7 +215,7 @@ export default function HomePage() {
           loop
           muted={isMuted}
           playsInline
-          poster="/images/hero-festin-marocain.png"
+          poster="/images/hero-festin-marocain.webp"
           className="absolute inset-0 w-full h-full object-cover object-center z-0 transform scale-[1.02]"
         >
           <source src="/videos/moroccan-tagine-commercial.mp4" type="video/mp4" />
@@ -345,7 +345,7 @@ export default function HomePage() {
             <p className="md:col-span-3 py-10 text-center text-sm text-yemma-dark/60" role="status">
               Chargement des créations…
             </p>
-          ) : signaturesError ? (
+          ) : signaturesError && !data ? (
             <p className="md:col-span-3 py-10 text-center text-sm text-red-700" role="alert">
               Impossible de charger les créations. <button type="button" onClick={retry} className="underline">Réessayer</button>
             </p>

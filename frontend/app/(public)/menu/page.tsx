@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Category, Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { fetchMenu, getSignatureProducts, hasPriceToConfirm, mainProductImage, SIGNATURE_SLUGS } from '@/lib/catalog';
+import { fetchCategories, fetchProducts, getSignatureProducts, hasPriceToConfirm, mainProductImage, SIGNATURE_SLUGS } from '@/lib/catalog';
 import { useCatalogResource } from '@/lib/use-catalog';
 import {
   ArrowRight,
@@ -153,9 +153,10 @@ export default function MenuPage() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const listRef = useRef<HTMLDivElement>(null);
-  const { data, loading, error, retry } = useCatalogResource(fetchMenu);
-  const products = data?.products ?? [];
-  const categories = menuCategories(data?.categories ?? [], products);
+  const { data, loading, error, retry } = useCatalogResource(fetchProducts, "products");
+  const { data: categoryData } = useCatalogResource(fetchCategories, "categories");
+  const products = data ?? [];
+  const categories = menuCategories(categoryData ?? [], products);
   const categoryRanks = new Map(categories.map((category, index) => [category.slug, index]));
   const categoryFilters = [{ value: 'all', label: 'Tout' }, ...categories.map(({ slug, name }) => ({ value: slug, label: name }))];
   const FEATURED = getSignatureProducts(products)[0];
@@ -200,7 +201,7 @@ export default function MenuPage() {
       {/* Bannière */}
       <section className="relative overflow-hidden bg-yemma-green-dark text-yemma-ivory">
         <img
-          src="/images/hero-festin-marocain.png"
+          src="/images/hero-festin-marocain.webp"
           alt=""
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover opacity-35"
@@ -222,7 +223,7 @@ export default function MenuPage() {
           </p>
           <ul className="mt-8 flex flex-wrap gap-3 text-sm">
             {[
-              { icon: ChefHat, text: `${products.length} spécialités maison` },
+              { icon: ChefHat, text: data ? `${products.length} spécialités maison` : "Spécialités maison" },
               { icon: Clock, text: 'Précommande 24–48 h' },
               { icon: Truck, text: 'Livraison Grand Tunis' },
             ].map(({ icon: Icon, text }) => (
@@ -381,7 +382,12 @@ export default function MenuPage() {
 
           {/* Plats */}
           <div className="mt-10">
-            {loading || error ? (
+            {loading ? (
+              <div role="status" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <span className="sr-only">Chargement du catalogue. Le serveur peut prendre quelques instants à démarrer.</span>
+                {[0, 1, 2].map(index => <div key={index} aria-hidden="true" className="h-72 rounded-3xl bg-yemma-gold/10 motion-safe:animate-pulse" />)}
+              </div>
+            ) : error && !data ? (
               <div className="py-16 text-center rounded-3xl bg-white border border-yemma-gold/15">
                 <p className="font-serif text-xl font-bold text-yemma-green" role={error ? 'alert' : 'status'}>
                   {error ? 'Impossible de charger la carte.' : 'Chargement de la carte…'}
@@ -396,7 +402,7 @@ export default function MenuPage() {
               <div className="py-16 text-center rounded-3xl bg-white border border-yemma-gold/15">
                 <h2 className="font-serif text-xl font-bold text-yemma-green">Aucun plat trouvé</h2>
                 <p className="mt-2 text-sm text-yemma-dark/60">
-                  Essayez un autre mot ou une autre catégorie.
+                  {products.length ? "Essayez un autre mot ou une autre catégorie." : "Le catalogue est momentanément vide."}
                 </p>
                 <button
                   type="button"

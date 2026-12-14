@@ -1,5 +1,7 @@
 'use client';
 
+import { notifyCatalogChange } from '@/lib/use-catalog';
+
 import { adminFetch } from '@/lib/admin-api';
 
 import AdminDialog from '@/components/AdminDialog';
@@ -430,6 +432,7 @@ export default function AdminProductsPage() {
         method: editingId ? 'PUT' : 'POST',
         body: JSON.stringify(payload),
       });
+      notifyCatalogChange();
       setNotice(editingId ? 'Produit modifié avec succès.' : 'Produit ajouté avec succès.');
       resetForm();
       try {
@@ -456,6 +459,7 @@ export default function AdminProductsPage() {
     setNotice('');
     try {
       await request<void>(`/${product.id}`, { method: 'DELETE' });
+      notifyCatalogChange();
       setProducts((current) => current.filter((item) => item.id !== product.id));
       setNotice(`« ${product.name} » a été supprimé.`);
     } catch (reason) {

@@ -7,7 +7,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.db.session import get_db
 from app.models import Category, Product
@@ -60,7 +60,7 @@ async def _list_products(
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category),
+            joinedload(Product.category),
         )
         .order_by(Product.sort_order, Product.name)
     )
@@ -89,7 +89,7 @@ async def get_product(slug: str, db: AsyncSession = Depends(get_db)) -> dict:
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category),
+            joinedload(Product.category),
         )
     )
     product = result.scalar_one_or_none()
