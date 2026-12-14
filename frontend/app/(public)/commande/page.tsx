@@ -1,10 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { CartItem, DeliveryZone } from '@/types';
-import { getCart, clearCart, calculateCartSubtotal } from '@/lib/cart';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { deliveryResult, mapsLink, type Address, type Settings } from '@/lib/delivery';
+const DeliveryAddress = dynamic(() => import('@/components/DeliveryAddress'), {ssr:false, loading:()=> <p role="status">Chargement de la carte…</p>});
+import { clearCart, getCart, refreshCart } from '@/lib/cart';
+import { useCart } from '@/lib/use-cart';
+import { useCatalogResource } from '@/lib/use-catalog';
 import { API_URL } from '@/lib/api';
+import { buildOrderWhatsAppUrl, type WhatsAppOrderSummary } from '@/lib/whatsapp';
 import {
   CheckCircle2,
   ShieldCheck,
@@ -19,116 +23,222 @@ import {
   FileText,
   PhoneCall,
 } from 'lucide-react';
+import { beginOrderAttempt, finishOrderAttempt, OrderAttemptError, readOrderAttempt, sendOrderAttempt, type OrderAttempt } from '@/lib/order-attempt';
 import Link from 'next/link';
 
+type OrderApiItem = {
+  product_name: string;
+  variant_name: string;
+  quantity: number;
+};
+
+type OrderConfirmation = {
+  order_number: string;
+  subtotal: string;
+  delivery_fee: string;
+  total: string;
+  items?: OrderApiItem[];
+  whatsappSummary: WhatsAppOrderSummary;
+};
+
+const ATTEMPT_SLOT = 'yemma.checkout.attempt';
+type CheckoutAttempt = {
+  payload: object;
+  summary: Omit<WhatsAppOrderSummary, 'orderNumber'>;
+  cart: string;
+};
+
+async function fetchSettings(signal: AbortSignal) {
+  return deliveryResult<Settings>(await fetch(API_URL+'/delivery/settings', {signal,cache:'no-store'}));
+}
+
 export default function CommandePage() {
-  const router = useRouter();
-  const [items, setItems] = useState<CartItem[]>([]);
-  const [zones, setZones] = useState<DeliveryZone[]>([]);
-  const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
+  const [attemptChecked, setAttemptChecked] = useState(false);
+  const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
+  const { items, loading: cartLoading, error: cartError, notice, retry: retryCart } = useCart(attemptChecked && !pending);
+  const {data: config, loading: configLoading, error: configError, retry: retryConfig} = useCatalogResource(fetchSettings);
+  const [method,setMethod] = useState<'delivery'|'pickup'>('delivery');
+  const [location,setLocation] = useState<Address>();
+  const [editing,setEditing] = useState(false);
+  useEffect(() => {
+    if (config?.pickup && !config.enabled) setMethod('pickup');
+    if (config?.enabled && !config.pickup) setMethod('delivery');
+  },[config]);
+  const pickup = method === 'pickup';
+  const ready = pickup ? config?.pickup : config?.enabled && location;
+  const deliveryAddress = pickup ? '' : location?.address || '';
 
   const [customerName, setCustomerName] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [customerEmail, setCustomerEmail] = useState<string>('');
-  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [desiredDate, setDesiredDate] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [orderSuccess, setOrderSuccess] = useState<any | null>(null);
+  const [orderSuccess, setOrderSuccess] = useState<OrderConfirmation | null>(null);
+
+  type Preview = { subtotal: string; delivery_fee: string; total: string; earliest_date: string };
+  const fulfillment = {
+    fulfillment_method: method,
+    point: pickup ? null : location?.point,
+  };
+  const previewBody = ready && items.length ? JSON.stringify({
+    ...fulfillment,
+    items: items.map(({ variantId, quantity }) => ({ variant_id: variantId, quantity })),
+  }) : null;
+  const [preview, setPreview] = useState<{ body: string; data?: Preview; error?: string } | null>(null);
+  const [previewRetry, setPreviewRetry] = useState(0);
+  const currentPreview = previewBody && preview?.body === previewBody ? preview : null;
+  const estimate = currentPreview?.data;
 
   useEffect(() => {
-    const currentItems = getCart();
-    setItems(currentItems);
-
-    async function fetchZones() {
+    if (!previewBody || cartLoading || cartError || pending) return;
+    let controller: AbortController;
+    const update = async () => {
+      controller?.abort();
+      setPreview(null);
+      const request = new AbortController();
+      controller = request;
       try {
-        const res = await fetch(`${API_URL}/delivery-zones`);
-        if (res.ok) {
-          const data = await res.json();
-          setZones(data);
-          if (data.length > 0) setSelectedZoneId(data[0].id);
-        } else {
-          // Fallback zones démo
-          const demoZones: DeliveryZone[] = [
-            { id: 1, name: 'Grand Tunis — Zone 1 (La Marsa, Carthage, Gammarth)', fee: 7.0 },
-            { id: 2, name: 'Grand Tunis — Zone 2 (Lac 1 & 2, Soukra, Ain Zaghouan)', fee: 7.0 },
-            { id: 3, name: 'Grand Tunis — Zone 3 (Menzah, Ennasr, Centre-ville)', fee: 8.0 },
-            { id: 4, name: 'Grand Tunis — Zone 4 (Bardo, Manouba, Ben Arous)', fee: 10.0 },
-          ];
-          setZones(demoZones);
-          setSelectedZoneId(demoZones[0].id);
-        }
-      } catch {
-        const demoZones: DeliveryZone[] = [
-          { id: 1, name: 'Grand Tunis — Zone 1 (La Marsa, Carthage, Gammarth)', fee: 7.0 },
-          { id: 2, name: 'Grand Tunis — Zone 2 (Lac 1 & 2, Soukra, Ain Zaghouan)', fee: 7.0 },
-          { id: 3, name: 'Grand Tunis — Zone 3 (Menzah, Ennasr, Centre-ville)', fee: 8.0 },
-          { id: 4, name: 'Grand Tunis — Zone 4 (Bardo, Manouba, Ben Arous)', fee: 10.0 },
-        ];
-        setZones(demoZones);
-        setSelectedZoneId(demoZones[0].id);
+        const response = await fetch(`${API_URL}/orders/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: previewBody,
+          signal: request.signal,
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : 'Impossible de calculer le total et la date disponible.');
+        if (typeof body?.earliest_date !== 'string') throw new Error('Le récapitulatif de commande est indisponible.');
+        if (!request.signal.aborted) setPreview({ body: previewBody, data: body });
+      } catch (error) {
+        if (!request.signal.aborted) setPreview({
+          body: previewBody,
+          error: error instanceof Error && !(error instanceof TypeError)
+            ? error.message : 'Impossible de calculer le total et la date disponible.',
+        });
       }
-    }
+    };
+    void update();
+    window.addEventListener('focus', update);
+    return () => {
+      controller?.abort();
+      window.removeEventListener('focus', update);
+    };
+  }, [previewBody, cartLoading, cartError, pending, previewRetry]);
 
-    fetchZones();
+  const resolveAttempt = useCallback(async (attempt: OrderAttempt<CheckoutAttempt>) => {
+    setPending(true);
+    try {
+      const confirmation = await sendOrderAttempt<Omit<OrderConfirmation, 'whatsappSummary'>>(
+        `${API_URL}/orders`, attempt,
+      );
+      setOrderSuccess({
+        ...confirmation,
+        whatsappSummary: {
+          ...attempt.data.summary,
+          orderNumber: confirmation.order_number,
+          items: confirmation.items?.map((item) => ({
+            productName: item.product_name,
+            variantName: item.variant_name,
+            quantity: item.quantity,
+          })) ?? attempt.data.summary.items,
+        },
+      });
+      if (JSON.stringify(getCart()) === attempt.data.cart) clearCart();
+      finishOrderAttempt(ATTEMPT_SLOT, attempt.key);
+      setPending(false);
+    } catch (reason) {
+      if (reason instanceof OrderAttemptError && reason.rejected) {
+        finishOrderAttempt(ATTEMPT_SLOT, attempt.key);
+        setPending(false);
+        setPreviewRetry((value) => value + 1);
+      }
+      setErrorMsg(reason instanceof OrderAttemptError
+        ? reason.message
+        : 'Impossible de vérifier la confirmation de la commande. Votre panier est conservé.');
+    }
   }, []);
 
-  const subtotal = calculateCartSubtotal(items);
-  const activeZone = zones.find((z) => z.id === selectedZoneId);
-  const deliveryFee = activeZone ? activeZone.fee : 0;
-  const estimatedTotal = subtotal + deliveryFee;
+  const resumeAttempt = useCallback(async () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const attempt = readOrderAttempt<CheckoutAttempt>(ATTEMPT_SLOT);
+      if (attempt) await resolveAttempt(attempt);
+      else setPending(false);
+    } catch {
+      setPending(true);
+      setErrorMsg('Le stockage de la tentative est inaccessible. Autorisez le stockage du navigateur pour réessayer.');
+    } finally {
+      submitting.current = false;
+      setAttemptChecked(true);
+      setLoading(false);
+    }
+  }, [resolveAttempt]);
+
+  useEffect(() => { void resumeAttempt(); }, [resumeAttempt]);
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) return;
+    if (editing || submitting.current || !attemptChecked || cartLoading || cartError || !ready || !items.length) return;
 
+    submitting.current = true;
     setLoading(true);
     setErrorMsg(null);
-
-    const payload = {
-      customer_name: customerName,
-      customer_phone: customerPhone,
-      customer_email: customerEmail || null,
-      delivery_zone_id: selectedZoneId,
-      delivery_address: deliveryAddress,
-      desired_date: desiredDate ? new Date(desiredDate).toISOString() : null,
-      notes: notes || null,
-      items: items.map((it) => ({
-        variant_id: it.variantId,
-        quantity: it.quantity,
-      })),
-    };
-
     try {
-      const res = await fetch(`${API_URL}/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setOrderSuccess(data);
-        clearCart();
-      } else {
-        const err = await res.json();
-        setErrorMsg(err.detail || 'Erreur lors du recalcul serveur.');
+      const existing = readOrderAttempt<CheckoutAttempt>(ATTEMPT_SLOT);
+      if (existing) {
+        await resolveAttempt(existing);
+        return;
       }
+      if (!estimate) return;
+      if (!pickup && !deliveryAddress.trim()) {
+        setErrorMsg('Indiquez l’adresse de livraison.');
+        return;
+      }
+      if (desiredDate && desiredDate < estimate.earliest_date) {
+        setErrorMsg(`Première date disponible : le ${estimate.earliest_date.split('-').reverse().join('/')}.`);
+        return;
+      }
+      const latest = await refreshCart();
+      if (latest.reviewRequired || !latest.items.length) {
+        setErrorMsg(latest.notice || 'Votre panier a changé. Vérifiez son contenu.');
+        return;
+      }
+      const attempt = beginOrderAttempt<CheckoutAttempt>(ATTEMPT_SLOT, {
+        cart: JSON.stringify(latest.items),
+        payload: {
+          customer_name: customerName,
+          customer_phone: customerPhone,
+          customer_email: customerEmail || null,
+          ...fulfillment,
+          expected_fee: estimate.delivery_fee,
+          expected_total: estimate.total,
+          delivery_address: deliveryAddress || null,
+          delivery_instructions: null,
+          desired_date: desiredDate || null,
+          notes: notes || null,
+          items: latest.items.map(({ variantId, quantity }) => ({ variant_id: variantId, quantity })),
+        },
+        summary: {
+          customerName,
+          customerPhone,
+          zoneName: pickup ? 'Retrait sur place' : 'Grand Tunis',
+          deliveryAddress,
+          desiredDate: desiredDate || null,
+          notes: notes || null,
+          items: latest.items.map(({ productName, variantName, quantity }) => ({ productName, variantName, quantity })),
+        },
+      });
+      await resolveAttempt(attempt);
     } catch {
-      // Simulation pour démo locale sans backend démarré
-      const mockOrder = {
-        order_number: `YM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-DEMO`,
-        subtotal: subtotal,
-        delivery_fee: deliveryFee,
-        total: estimatedTotal,
-        customer_name: customerName,
-        customer_phone: customerPhone,
-      };
-      setOrderSuccess(mockOrder);
-      clearCart();
+      setErrorMsg('Impossible de préparer la commande. Votre panier est conservé.');
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -159,7 +269,7 @@ export default function CommandePage() {
               Bordereau Traiteur
             </span>
             <span className="text-xs bg-yemma-green/10 text-yemma-green font-bold px-2.5 py-0.5 rounded-full">
-              Paiement à la livraison
+              Paiement à réception
             </span>
           </div>
 
@@ -187,8 +297,8 @@ export default function CommandePage() {
 
         <p className="text-xs sm:text-sm text-yemma-dark/75 font-light max-w-md mx-auto leading-relaxed">
           Notre chef d’atelier vous contactera par téléphone au{' '}
-          <strong className="text-yemma-green">{customerPhone || orderSuccess.customer_phone}</strong>{' '}
-          pour valider l’heure exacte de livraison et la prise en charge.
+          <strong className="text-yemma-green">{customerPhone}</strong>{' '}
+          pour valider l’heure exacte de réception et la prise en charge.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -199,17 +309,37 @@ export default function CommandePage() {
             Retourner à l’accueil
           </Link>
           <a
-            href={`https://wa.me/21693080722?text=${encodeURIComponent(
-              `Bonjour YEMMA, je viens de passer la commande ${orderSuccess.order_number}.`
-            )}`}
+            href={buildOrderWhatsAppUrl(orderSuccess.whatsappSummary)}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full sm:w-auto px-8 py-3.5 rounded-full border border-yemma-gold/40 text-yemma-green font-semibold text-xs uppercase tracking-wider hover:bg-yemma-ivory transition-colors flex items-center justify-center space-x-2"
           >
             <PhoneCall className="w-4 h-4 text-yemma-gold" />
-            <span>Suivre sur WhatsApp</span>
+            <span>Confirmer sur WhatsApp</span>
           </a>
         </div>
+      </div>
+    );
+  }
+
+  if (pending || !attemptChecked) {
+    return (
+      <div className="py-20 px-4 max-w-2xl mx-auto text-center space-y-4">
+        <p role={errorMsg ? 'alert' : 'status'}>{errorMsg || 'Vérification de la commande…'}</p>
+        {pending && !loading && (
+          <button type="button" onClick={() => void resumeAttempt()} className="rounded-full bg-gradient-to-r from-yemma-gold-light via-yemma-gold to-yemma-gold-dark px-6 py-4 text-xs font-bold uppercase tracking-widest text-yemma-dark shadow-luxury-gold">
+            Vérifier la commande
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (cartLoading || cartError) {
+    return (
+      <div className="py-24 text-center space-y-4">
+        <p className="font-serif text-xl text-yemma-green" role={cartError ? 'alert' : 'status'}>{cartError || 'Vérification du panier…'}</p>
+        {cartError && <button type="button" onClick={retryCart} className="text-sm text-yemma-green underline">Réessayer</button>}
       </div>
     );
   }
@@ -221,7 +351,7 @@ export default function CommandePage() {
           Votre panier est vide.
         </h1>
         <p className="text-sm text-yemma-dark/60 font-light">
-          Veuillez sélectionner vos plats avant de passer commande.
+          {errorMsg || notice || 'Veuillez sélectionner vos plats avant de passer commande.'}
         </p>
         <Link
           href="/menu"
@@ -254,7 +384,7 @@ export default function CommandePage() {
             Finalisation de votre Commande
           </h1>
           <p className="text-xs text-yemma-dark/60 font-light mt-1">
-            Calcul certifié par le serveur FastAPI. Renseignez vos coordonnées de livraison.
+            Renseignez vos coordonnées et choisissez votre mode de réception.
           </p>
         </div>
 
@@ -325,53 +455,54 @@ export default function CommandePage() {
           <div className="space-y-4 pt-4 border-t border-yemma-ivory-dark">
             <h2 className="font-serif text-2xl font-bold text-yemma-green flex items-center space-x-2">
               <Truck className="w-5 h-5 text-yemma-gold" />
-              <span>2. Modalités & Zone de Livraison</span>
+              <span>2. Mode de réception</span>
             </h2>
-
             <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                  Sélectionnez votre zone dans le Grand Tunis *
-                </label>
-                <select
-                  required
-                  value={selectedZoneId || ''}
-                  onChange={(e) => setSelectedZoneId(Number(e.target.value))}
-                  className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm bg-white"
-                >
-                  {zones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name} (+{Number(z.fee).toFixed(3)} TND)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                  Adresse exacte de livraison *
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm"
-                  placeholder="Rue, résidence, villa/étage, interphone, code d’accès..."
-                />
-              </div>
-
+              {config && <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(['delivery','pickup'] as const).map(key=>{
+                    const collect = key === 'pickup';
+                    const available = collect ? config.pickup : config.enabled;
+                    return <button key={key} type="button" aria-pressed={method===key} disabled={!available || loading}
+                      onClick={()=>{setMethod(key); setErrorMsg(null)}}
+                      className="rounded-xl border p-4 text-left text-sm text-yemma-green aria-pressed:border-yemma-gold aria-pressed:bg-yemma-ivory disabled:opacity-50">
+                      {collect ? <MapPin/> : <Truck/>}
+                      <strong className="my-2 block">{collect ? 'Retrait sur place' : 'Livraison à domicile'}</strong>
+                      {!available ? 'Indisponible' : collect ? 'Gratuit' : 'Grand Tunis · '+Number(config.minimum)+' à '+Number(config.maximum)+' DT'}
+                    </button>
+                  })}
+                </div>
+                {pickup && config.pickup && <div className="text-sm">
+                  <p>{config.address}</p><p>{config.hours || 'Horaires à confirmer avec la boutique'}</p>
+                  <a className="underline" target="_blank" rel="noreferrer" href={mapsLink(config.origin,true)}>Itinéraire vers le local</a>
+                </div>}
+                {!pickup && config.enabled && <div className="space-y-2 break-words text-sm">
+                  {location && <p>{location.address}</p>}
+                  <button className="rounded-xl bg-yemma-green px-5 py-3 font-bold text-white" type="button" disabled={loading} onClick={()=>setEditing(true)}>
+                    {location ? "Modifier l’adresse" : "+ Ajouter une adresse"}
+                  </button>
+                  {editing && <DeliveryAddress value={location} origin={config.origin} onClose={()=>setEditing(false)}
+                    onSave={value=>{setLocation(value);setEditing(false);setErrorMsg(null)}}/>}
+                </div>}
+                {!config.pickup && !config.enabled && <p role="alert">Les commandes sont temporairement suspendues.</p>}
+              </>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-                    Date souhaitée de livraison
+                    Date souhaitée
                   </label>
                   <input
                     type="date"
+                    min={estimate?.earliest_date}
                     value={desiredDate}
                     onChange={(e) => setDesiredDate(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-xs sm:text-sm"
                   />
+                  {estimate && (
+                    <p className="text-xs text-yemma-dark/70">
+                      Première date disponible le {estimate.earliest_date.split('-').reverse().join('/')} (heure de Tunis).
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -417,24 +548,36 @@ export default function CommandePage() {
             <div className="pt-3 border-t border-yemma-gold/20 space-y-2.5 text-sm">
               <div className="flex justify-between text-yemma-dark/80">
                 <span className="font-light">Sous-total :</span>
-                <span className="font-bold">{subtotal.toFixed(3)} TND</span>
+                <span className="font-bold">{estimate ? `${Number(estimate.subtotal).toFixed(3)} TND` : '—'}</span>
               </div>
               <div className="flex justify-between text-yemma-dark/80">
                 <span className="font-light">Frais de livraison :</span>
-                <span className="font-bold">{deliveryFee.toFixed(3)} TND</span>
+                <span className="font-bold">{estimate ? `${Number(estimate.delivery_fee).toFixed(3)} TND` : '—'}</span>
               </div>
               <div className="pt-3 border-t border-yemma-ivory-dark flex justify-between font-bold text-lg text-yemma-green">
                 <span>Total estimé :</span>
-                <span className="text-yemma-terracotta">{estimatedTotal.toFixed(3)} TND</span>
+                <span className="text-yemma-terracotta">{estimate ? `${Number(estimate.total).toFixed(3)} TND` : '—'}</span>
               </div>
             </div>
 
             <div className="flex items-start space-x-2 bg-yemma-ivory p-3.5 rounded-xl text-[11px] text-yemma-dark/80 border border-yemma-gold/20">
               <ShieldCheck className="w-4 h-4 text-yemma-green flex-shrink-0 mt-0.5" />
               <span>
-                Paiement sécurisé à réception auprès du livreur (espèces ou chèque).
+                Paiement sécurisé à réception  (espèces ou chèque).
               </span>
             </div>
+
+            {notice && <p className="text-xs text-yemma-terracotta" role="status">{notice}</p>}
+
+            {configLoading && <p role="status">Chargement des modes de réception…</p>}
+            {(configError || (!configLoading && !config)) && <p role="alert">Modes de réception indisponibles. <button type="button" className="underline" onClick={retryConfig}>Réessayer</button></p>}
+            {currentPreview?.error && (
+              <p className="text-xs text-red-700" role="alert">
+                {currentPreview.error}{' '}
+                <button type="button" onClick={() => setPreviewRetry((value) => value + 1)} className="underline">Réessayer</button>
+              </p>
+            )}
+            {previewBody && !currentPreview && <p className="text-xs" role="status">Calcul du total et de la date disponible…</p>}
 
             {errorMsg && (
               <div className="text-xs text-red-700 bg-red-50 p-3 rounded-xl border border-red-200">
@@ -444,7 +587,7 @@ export default function CommandePage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !ready || !estimate}
               className="w-full py-4 px-6 rounded-full bg-gradient-to-r from-yemma-gold-light via-yemma-gold to-yemma-gold-dark text-yemma-dark font-bold text-xs uppercase tracking-widest shadow-luxury-gold hover:scale-102 active:scale-98 transition-all flex items-center justify-center space-x-2 disabled:opacity-50"
             >
               <span>{loading ? 'Validation serveur...' : 'Confirmer la Commande'}</span>

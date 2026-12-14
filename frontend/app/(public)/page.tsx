@@ -2,9 +2,9 @@
 
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import { getSignatureProducts } from '@/lib/catalog';
+import { fetchProducts, getSignatureProducts, mainProductImage } from '@/lib/catalog';
+import { useCatalogResource } from '@/lib/use-catalog';
 import {
   ArrowRight,
   Clock,
@@ -25,9 +25,8 @@ export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(true);
-  const signatures: Product[] = getSignatureProducts();
-  const signaturesLoading = false;
-  const signaturesError = '';
+  const { data, loading: signaturesLoading, error: signaturesError, retry } = useCatalogResource(fetchProducts);
+  const signatures = getSignatureProducts(data ?? []);
 
   const togglePlay = () => {
     if (!videoRef.current) return;
@@ -348,7 +347,7 @@ export default function HomePage() {
             </p>
           ) : signaturesError ? (
             <p className="md:col-span-3 py-10 text-center text-sm text-red-700" role="alert">
-              {signaturesError}
+              Impossible de charger les créations. <button type="button" onClick={retry} className="underline">Réessayer</button>
             </p>
           ) : signatures.length === 0 ? (
             <p className="md:col-span-3 py-10 text-center text-sm text-yemma-dark/60" role="status">
@@ -358,10 +357,7 @@ export default function HomePage() {
             signatures.slice(0, 3).map((product) => {
               const defaultVariant =
                 product.variants.find((variant) => variant.is_default) || product.variants[0];
-              const mainImage =
-                product.images.find((image) => image.is_main && image.image_url)?.image_url ||
-                product.images.find((image) => image.image_url)?.image_url;
-              const imageUrl = resolveProductImageUrl(mainImage);
+              const imageUrl = resolveProductImageUrl(mainProductImage(product));
               const price = defaultVariant?.discounted_price ?? defaultVariant?.price;
               const tag = product.taste || product.category || 'Création maison';
 

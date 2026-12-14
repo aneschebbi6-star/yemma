@@ -20,6 +20,8 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -149,6 +151,8 @@ class Product(Base):
     video_url: Mapped[str | None] = mapped_column(String(500))
     ingredients: Mapped[str | None] = mapped_column(Text)
     allergens: Mapped[str | None] = mapped_column(Text)
+    fillings: Mapped[list[dict[str, str]] | None] = mapped_column(JSON)
+    image_to_confirm: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     preorder_delay_days: Mapped[int | None] = mapped_column(Integer)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -198,10 +202,14 @@ class ProductImage(Base):
 
 class ProductVariant(Base):
     __tablename__ = "product_variants"
+    __table_args__ = (
+        UniqueConstraint("public_id", name="uq_product_variants_public_id"),
+        UniqueConstraint("legacy_cart_id", name="uq_product_variants_legacy_cart_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     public_id: Mapped[str] = mapped_column(
-        String(36), unique=True, nullable=False, default=new_uuid
+        String(36), nullable=False, default=new_uuid
     )
     product_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False
@@ -214,8 +222,15 @@ class ProductVariant(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     track_stock: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    filling: Mapped[str | None] = mapped_column(String(150))
+    price_to_confirm: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    legacy_cart_id: Mapped[str | None] = mapped_column(String(255))
 
     product: Mapped[Product] = relationship(back_populates="variants")
+
+    @property
+    def display_name(self) -> str:
+        return f"{self.filling} · {self.name}" if self.filling else self.name
 
 # ---------------------------------------------------------------------------
 # DeliveryZone
@@ -259,6 +274,12 @@ class Customer(Base):
 # ---------------------------------------------------------------------------
 
 
+class DeliverySettings(Base):
+    __tablename__ = "delivery_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    config: Mapped[dict] = mapped_column(JSON)
+
+
 class Order(Base):
     __tablename__ = "orders"
 
@@ -267,11 +288,19 @@ class Order(Base):
     customer_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("customers.id"), nullable=False
     )
+    customer_name: Mapped[str | None] = mapped_column(String(200))
+    customer_phone: Mapped[str | None] = mapped_column(String(30))
+    customer_email: Mapped[str | None] = mapped_column(String(255))
     delivery_zone_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("delivery_zones.id"), nullable=True
     )
 
     # Adresse de livraison (snapshot)
+    delivery_latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    delivery_longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    delivery_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
+    delivery_instructions: Mapped[str | None] = mapped_column(Text)
+    fulfillment_method: Mapped[str | None] = mapped_column(String(10))
     delivery_address: Mapped[str | None] = mapped_column(Text)
 
     # Snapshots financiers (source de vérité côté serveur)
@@ -283,6 +312,11 @@ class Order(Base):
         String(20), nullable=False, default=OrderStatus.pending
     )
     payment_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unpaid")
+    idempotency_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(64), unique=True, nullable=True, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
 
     desired_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
@@ -324,6 +358,7 @@ class OrderItem(Base):
     variant_name: Mapped[str] = mapped_column(String(150), nullable=False)
     unit: Mapped[str] = mapped_column(String(20), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    reserved_stock_quantity: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False)
 
@@ -402,3 +437,32 @@ class SiteSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+
+
+# ---------------------------------------------------------------------------
+# MediaFile
+# ---------------------------------------------------------------------------
+
+
+class MediaFile(Base):
+    __tablename__ = "media_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    filename: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DeletedOrderKey(Base):
+    __tablename__ = "deleted_order_keys"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class AdminSession(Base):
+    __tablename__ = "admin_sessions"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("admin_users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

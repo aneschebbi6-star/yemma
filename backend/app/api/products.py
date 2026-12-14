@@ -17,7 +17,7 @@ from sqlalchemy.orm import selectinload
 from app.core.config import get_settings
 from app.core.deps import get_current_admin
 from app.db.session import get_db
-from app.models import AdminUser, OrderItem, Product, ProductImage, ProductVariant
+from app.models import AdminUser, Category, MediaFile, OrderItem, Product, ProductImage, ProductVariant
 from app.schemas.admin import ManagedProductCreate, ProductAdminResponse
 from app.services.pricing import discounted_unit_price
 
@@ -60,8 +60,8 @@ async def _unique_slug(
         suffix += 1
 
 
-async def _get_product(db: AsyncSession, product_id: int) -> Product:
-    result = await db.execute(
+async def _get_product(db: AsyncSession, product_id: int, *, lock: bool = False) -> Product:
+    query = (
         select(Product)
         .where(Product.id == product_id)
         .options(
@@ -69,6 +69,9 @@ async def _get_product(db: AsyncSession, product_id: int) -> Product:
             selectinload(Product.variants),
         )
     )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    result = await db.execute(query)
     product = result.scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Produit introuvable.")
@@ -107,6 +110,8 @@ def _admin_payload(product: Product) -> dict:
                 "sort_order": variant.sort_order,
                 "stock_quantity": variant.stock_quantity,
                 "track_stock": variant.track_stock,
+                "filling": variant.filling,
+                "price_to_confirm": variant.price_to_confirm,
             }
             for variant in product.variants
         ],
@@ -116,11 +121,15 @@ def _admin_payload(product: Product) -> dict:
     }
 
 
-def _apply_fields(product: Product, payload: ManagedProductCreate, slug: str) -> None:
+async def _apply_fields(db: AsyncSession, product: Product, payload: ManagedProductCreate, slug: str) -> None:
     product.name = payload.name.strip()
     product.slug = slug
     product.description = payload.description.strip()
-    product.category_type = payload.category
+    category = "plat" if payload.category == "plats" else payload.category
+    if product.category_id is None or product.category_type not in (payload.category, category):
+        category_slug = "plats" if category == "plat" else category
+        product.category_id = await db.scalar(select(Category.id).where(Category.slug == category_slug))
+    product.category_type = category
     product.taste = payload.taste.strip()
     product.ingredients = payload.ingredients
     product.allergens = payload.allergens
@@ -153,8 +162,11 @@ def _sync_children(product: Product, payload: ManagedProductCreate) -> None:
         variant.is_available = data.is_available
         variant.is_default = data.is_default
         variant.sort_order = data.sort_order
-        variant.stock_quantity = data.stock_quantity
+        if data.id is None or "stock_quantity" in data.model_fields_set:
+            variant.stock_quantity = data.stock_quantity
         variant.track_stock = data.track_stock
+        if data.id is None or "price_to_confirm" in data.model_fields_set:
+            variant.price_to_confirm = data.price_to_confirm
 
     for variant in list(product.variants):
         if variant.id is not None and variant.id not in retained_variant_ids and all(
@@ -188,10 +200,18 @@ def _sync_children(product: Product, payload: ManagedProductCreate) -> None:
             product.images.remove(image)
 
 
+MEDIA_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
 @router.post("/images", status_code=status.HTTP_201_CREATED)
 async def upload_product_images(
     files: list[UploadFile] = File(...),
     admin: AdminUser = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
 ) -> dict:
     if not files:
         raise HTTPException(
@@ -225,9 +245,15 @@ async def upload_product_images(
     saved_images = []
     for extension, content in uploads:
         filename = f"{uuid4().hex}{extension}"
-        async with aiofiles.open(media_root / filename, "wb") as image_file:
-            await image_file.write(content)
+        content_type = MEDIA_CONTENT_TYPES.get(extension, "application/octet-stream")
+        db.add(MediaFile(filename=filename, content_type=content_type, data=content))
+        try:
+            async with aiofiles.open(media_root / filename, "wb") as image_file:
+                await image_file.write(content)
+        except OSError:
+            pass
         saved_images.append({"image_url": f"/media/{filename}"})
+    await db.commit()
     return {"images": saved_images}
 
 
@@ -256,7 +282,7 @@ async def create_product(
 ) -> dict:
     product = Product()
     product.slug = await _unique_slug(db, payload.name, payload.slug)
-    _apply_fields(product, payload, product.slug)
+    await _apply_fields(db, product, payload, product.slug)
     db.add(product)
     await db.flush()
     product = await _get_product(db, product.id)
@@ -288,10 +314,18 @@ async def replace_product(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    product = await _get_product(db, product_id)
+    product = await _get_product(db, product_id, lock=True)
+    removed_ids = {variant.id for variant in product.variants} - {variant.id for variant in payload.variants}
+    if removed_ids and await db.scalar(
+        select(OrderItem.id).where(OrderItem.variant_id.in_(removed_ids)).limit(1)
+    ) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Une variante est référencée par une commande. Désactivez-la pour conserver son historique.",
+        )
     requested_slug = payload.slug or product.slug
     slug = await _unique_slug(db, payload.name, requested_slug, exclude_id=product_id)
-    _apply_fields(product, payload, slug)
+    await _apply_fields(db, product, payload, slug)
     _sync_children(product, payload)
     try:
         await db.commit()
@@ -310,10 +344,7 @@ async def delete_product(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    product = await _get_product(db, product_id)
-    await db.scalar(
-        select(Product.id).where(Product.id == product_id).with_for_update()
-    )
+    product = await _get_product(db, product_id, lock=True)
     order_item_count = await db.scalar(
         select(func.count(OrderItem.id)).where(OrderItem.product_id == product_id)
     )

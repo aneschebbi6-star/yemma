@@ -3,7 +3,7 @@ export interface Category {
   name: string;
   slug: string;
   description?: string | null;
-  image_url?: string;
+  image_url?: string | null;
   sort_order: number;
 }
 
@@ -23,19 +23,20 @@ export interface ProductVariant {
   /** Prix estimé ou historique, à valider */
   price_to_confirm?: boolean;
   /** Farce choisie (produits à farce au choix, ex. msemen) */
-  filling?: string;
+  filling?: string | null;
+  legacy_cart_id?: string | null;
 }
 
 /** Farce proposée pour un produit (ex. msemen nature, poulet, thon). */
 export interface ProductFilling {
   name: string;
-  description?: string;
+  description?: string | null;
 }
 
 export interface ProductImage {
   id: number;
   image_url?: string | null;
-  alt_text?: string;
+  alt_text?: string | null;
   sort_order?: number;
   is_main?: boolean;
 }
@@ -45,7 +46,7 @@ export interface Product {
   public_id: string;
   name: string;
   slug: string;
-  description?: string;
+  description?: string | null;
   category?: string | null;
   taste?: string | null;
   discount_percent?: number;
@@ -54,7 +55,8 @@ export interface Product {
   allergens?: string | null;
   preorder_delay_days?: number | null;
   is_available: boolean;
-  category_id?: number;
+  category_id?: number | null;
+  category_slug?: string | null;
   /** Image provisoire (photo la plus proche), à remplacer */
   image_to_confirm?: boolean;
   images: ProductImage[];
@@ -65,14 +67,17 @@ export interface Product {
 
 export type ProductUnit = 'piece' | 'kilo' | 'personne';
 
-export interface AdminProduct extends Product {
+export interface AdminProduct extends Omit<Product, 'discount_percent' | 'variants'> {
   is_active: boolean;
   is_available: boolean;
   sort_order: number;
+  discount_percent: string;
   variants: AdminProductVariant[];
 }
 
-export interface AdminProductVariant extends ProductVariant {
+export interface AdminProductVariant extends Omit<ProductVariant, 'price' | 'discounted_price'> {
+  price: string;
+  discounted_price: string;
   is_default: boolean;
   sort_order: number;
   stock_quantity: number;
@@ -95,4 +100,5 @@ export interface CartItem {
   unitPrice: number;
   quantity: number;
   imageUrl?: string;
+  maxQuantity?: number;
 }

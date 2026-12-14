@@ -17,13 +17,8 @@ from app.schemas.orders import OrderItemRequest
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+    email: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
 
 
 # ---------------------------------------------------------------------------
@@ -31,7 +26,7 @@ class TokenResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-ProductCategory = Literal["snacks", "plat", "dessert", "packs"]
+ProductCategory = Literal["snacks", "plat", "plats", "salades", "dessert", "packs"]
 ProductUnit = Literal["piece", "kilo", "personne"]
 
 
@@ -45,6 +40,7 @@ class ManagedProductVariantCreate(BaseModel):
     sort_order: int = Field(default=0, ge=0)
     stock_quantity: int = Field(default=0, ge=0)
     track_stock: bool = False
+    price_to_confirm: bool = False
 
     @field_validator("name")
     @classmethod
@@ -66,7 +62,7 @@ class ProductImageInput(BaseModel):
     @classmethod
     def validate_image_url(cls, value: str) -> str:
         value = value.strip()
-        if not value.startswith("/media/"):
+        if not value.startswith(("/media/", "/images/produits/")):
             HttpUrl(value)
         return value
 
@@ -176,6 +172,8 @@ class ProductVariantAdminResponse(BaseModel):
     sort_order: int
     stock_quantity: int
     track_stock: bool
+    filling: str | None = None
+    price_to_confirm: bool = False
 
 
 class ProductImageAdminResponse(BaseModel):
@@ -208,8 +206,8 @@ class ProductAdminResponse(BaseModel):
     sort_order: int
     variants: list[ProductVariantAdminResponse]
     images: list[ProductImageAdminResponse]
-    created_at: datetime
-    updated_at: datetime
+    created_at: datetime | None
+    updated_at: datetime | None
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +244,7 @@ class OrderStatusUpdate(BaseModel):
         pattern="^(pending|confirmed|preparing|ready|delivering|delivered|cancelled|refused)$",
     )
     internal_notes: str | None = None
+    version: int | None = Field(default=None, ge=1)
 
 
 OrderStatusValue = Literal[
@@ -267,6 +266,8 @@ class AdminOrderUpdate(BaseModel):
     internal_notes: str | None = Field(default=None, max_length=2000)
     status: OrderStatusValue = "pending"
     payment_status: PaymentStatusValue = "unpaid"
+    version: int | None = Field(default=None, ge=1)
+    idempotency_key: str | None = Field(default=None, max_length=64)
 
     @field_validator("customer_name", "customer_phone")
     @classmethod
@@ -306,3 +307,16 @@ class DashboardStats(BaseModel):
 
 class SettingUpdate(BaseModel):
     value: str | None = None
+
+
+QuoteStatusValue = Literal["new", "processing", "sent", "accepted", "refused", "closed"]
+ContactStatusValue = Literal["new", "read", "replied", "archived"]
+
+
+class QuoteRequestUpdate(BaseModel):
+    status: QuoteStatusValue
+    internal_notes: str | None = Field(default=None, max_length=2000)
+
+
+class ContactRequestUpdate(BaseModel):
+    status: ContactStatusValue

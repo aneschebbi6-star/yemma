@@ -1,28 +1,29 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { CartItem } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
 import {
-  getCart,
   updateCartQuantity,
   clearCart,
   calculateCartSubtotal,
 } from '@/lib/cart';
+import { useCart } from '@/lib/use-cart';
 import { Trash2, ArrowRight, ShoppingBag, ArrowLeft, ShieldCheck } from 'lucide-react';
 
 export default function PanierPage() {
-  const [items, setItems] = useState<CartItem[]>([]);
-
-  useEffect(() => {
-    const sync = () => setItems(getCart());
-    sync();
-    window.addEventListener('cart_updated', sync);
-    return () => window.removeEventListener('cart_updated', sync);
-  }, []);
+  const { items, loading, error, notice, retry } = useCart();
 
   const subtotal = calculateCartSubtotal(items);
+
+  if (loading || error) {
+    return (
+      <div className="py-28 px-4 max-w-xl mx-auto text-center space-y-4">
+        <p className="font-serif text-xl text-yemma-green" role={error ? 'alert' : 'status'}>{error || 'Vérification du panier…'}</p>
+        {error && <button type="button" onClick={retry} className="text-sm text-yemma-green underline">Réessayer</button>}
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -38,6 +39,7 @@ export default function PanierPage() {
             Vous n’avez pas encore sélectionné de spécialités marocaines pour votre dégustation.
           </p>
         </div>
+        {notice && <p className="text-sm text-yemma-terracotta" role="status">{notice}</p>}
         <Link
           href="/menu"
           className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-full bg-gradient-to-r from-yemma-gold-light via-yemma-gold to-yemma-gold-dark text-yemma-dark font-bold text-xs uppercase tracking-widest shadow-luxury-gold hover:scale-105 transition-all"
@@ -81,6 +83,7 @@ export default function PanierPage() {
         </button>
       </div>
 
+      {notice && <p className="text-sm text-yemma-terracotta" role="status">{notice}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
         {/* Liste des Plats */}
         <div className="lg:col-span-2 space-y-4">
@@ -121,6 +124,7 @@ export default function PanierPage() {
                   <span className="px-3 font-bold text-xs text-yemma-green">{item.quantity}</span>
                   <button
                     onClick={() => updateCartQuantity(item.variantId, item.quantity + 1)}
+                    disabled={item.quantity >= (item.maxQuantity ?? 100)}
                     className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-yemma-gold/20 text-yemma-dark font-bold text-sm"
                     aria-label="Augmenter"
                   >

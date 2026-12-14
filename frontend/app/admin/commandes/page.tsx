@@ -1,27 +1,28 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { mapsLink } from '@/lib/delivery';
+import { adminFetch } from '@/lib/admin-api';
+
+import { beginOrderAttempt, finishOrderAttempt, OrderAttemptError, readOrderAttempt, sendOrderAttempt, type OrderAttempt } from '@/lib/order-attempt';
+import AdminDialog from '@/components/AdminDialog';
+
+import { useRefreshAdminCounts } from '@/components/AdminMenu';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
   ChevronDown,
   CircleAlert,
-  ExternalLink,
+  FileText,
   LoaderCircle,
-  LogOut,
-  Package,
   Pencil,
   Plus,
   RefreshCw,
   Search,
-  ShoppingBag,
   Trash2,
 } from 'lucide-react';
-import YemmaLogo from '@/components/YemmaLogo';
+import InvoiceModal from '@/components/InvoiceModal';
 import { AdminProduct } from '@/types';
-import { API_ORIGIN, API_URL } from '@/lib/api';
 
 type OrderStatus =
   | 'pending'
@@ -49,6 +50,7 @@ type OrderItem = {
 type AdminOrder = {
   id: number;
   order_number: string;
+  version: number;
   status: OrderStatus;
   payment_status: PaymentStatus;
   subtotal: number;
@@ -57,6 +59,11 @@ type AdminOrder = {
   delivery_zone_id: number | null;
   delivery_address: string | null;
   zone_name: string | null;
+  delivery_latitude: number | null;
+  delivery_longitude: number | null;
+  delivery_distance_km: number | null;
+  delivery_instructions: string | null;
+  fulfillment_method: string | null;
   customer: { id: number; name: string; phone: string; email: string | null } | null;
   items: OrderItem[];
   desired_date: string | null;
@@ -99,15 +106,17 @@ const orderStatuses: { value: OrderStatus; label: string }[] = [
   { value: 'refused', label: 'Refusée' },
 ];
 
-async function request<T>(url: string, token: string, init?: RequestInit): Promise<T> {
+const ATTEMPT_SLOT = 'yemma.admin.orders.attempt';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await adminFetch(url, {
       ...init,
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...init?.headers,
-        Authorization: `Bearer ${token}`,
+
       },
     });
   } catch {
@@ -168,8 +177,7 @@ const inputClass =
   'mt-1 h-11 w-full rounded-xl border border-[#EDE5D5] bg-white px-3 text-sm text-[#232524] outline-none focus:border-[#C2934B] focus:ring-4 focus:ring-[#C2934B]/10';
 
 export default function AdminOrdersPage() {
-  const router = useRouter();
-  const [token, setToken] = useState('');
+  const refreshAdminCounts = useRefreshAdminCounts();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [zones, setZones] = useState<DeliveryZone[]>([]);
@@ -180,33 +188,63 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<AdminOrder | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<AdminOrder | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [itemsMappedOnOpen, setItemsMappedOnOpen] = useState(false);
   const [draft, setDraft] = useState<OrderDraft>(emptyDraft);
+  const submitting = useRef(false);
+  const [pendingCreate, setPendingCreate] = useState(false);
 
-  const refreshOrders = useCallback(async (authToken: string) => {
-    const [orderList, productList, deliveryZones] = await Promise.all([
-      request<AdminOrder[]>(`${API_URL}/admin/orders`, authToken),
-      request<AdminProduct[]>(`${API_ORIGIN}/api/products`, authToken),
-      request<DeliveryZone[]>(`${API_URL}/admin/delivery-zones`, authToken),
-    ]);
-    setOrders(orderList);
-    setProducts(productList);
-    setZones(deliveryZones.filter((zone) => zone.is_active !== false));
+  useEffect(() => {
+    try {
+      setPendingCreate(Boolean(readOrderAttempt(ATTEMPT_SLOT)));
+    } catch {
+      setError('Le stockage de la tentative est inaccessible.');
+    }
+  }, []);
+
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
+  const [referencesError, setReferencesError] = useState(false);
+  const [referencesReady, setReferencesReady] = useState(false);
+
+  const refreshOrders = useCallback(async () => {
+    setOrders(await request<AdminOrder[]>(`/api/v1/admin/orders`));
+    setOrdersLoaded(true);
+  }, []);
+
+  const loadReferences = useCallback(async () => {
+    try {
+      const [productList, deliveryZones] = await Promise.all([
+        request<AdminProduct[]>(`/api/products`),
+        request<DeliveryZone[]>(`/api/v1/admin/delivery-zones`),
+      ]);
+      setProducts(productList);
+      setZones(deliveryZones.filter((zone) => zone.is_active !== false));
+      setReferencesReady(true);
+      setReferencesError(false);
+    } catch {
+      setReferencesError(true);
+    }
   }, []);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('yemma_admin_token');
-    if (!storedToken) {
-      router.replace('/admin/connexion');
-      return;
+    const params = new URLSearchParams(window.location.search);
+    const paramStatus = params.get('status');
+    if (paramStatus && orderStatuses.some((item) => item.value === paramStatus)) {
+      setStatusFilter(paramStatus);
     }
-    setToken(storedToken);
-    refreshOrders(storedToken)
+    const paramOrder = params.get('order');
+    if (paramOrder) {
+      setQuery(paramOrder);
+    }
+
+    void loadReferences();
+    refreshOrders()
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Impossible de charger les commandes.'),
       )
       .finally(() => setLoading(false));
-  }, [refreshOrders, router]);
+  }, [loadReferences, refreshOrders]);
 
   const visibleOrders = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('fr');
@@ -232,24 +270,56 @@ export default function AdminOrdersPage() {
         product.variants.map((variant) => ({
           id: variant.public_id,
           numericId: variant.id,
-          label: `${product.name} — ${variant.name}`,
+          label: `${product.name} — ${variant.filling ? `${variant.filling} · ` : ''}${variant.name}`,
           unit: variant.unit,
         })),
       ),
     [products],
   );
-  const canEditItems = !editing || editing.status === 'pending';
+  const hasHistoricalItems = editing?.items.some((item) =>
+    !availableVariants.some((variant) => variant.numericId === item.variant_id));
+  const canEditItems = referencesReady && (!editing || (itemsMappedOnOpen && editing.status === 'pending' && !hasHistoricalItems));
 
-  const logout = () => {
-    localStorage.removeItem('yemma_admin_token');
-    router.push('/admin/connexion');
+  const completeCreate = async (attempt: OrderAttempt<{ payload: object }>) => {
+    setPendingCreate(true);
+    try {
+      const order = await sendOrderAttempt<AdminOrder>(`/api/v1/admin/orders`, attempt, adminFetch);
+      finishOrderAttempt(ATTEMPT_SLOT, attempt.key);
+      setPendingCreate(false);
+      return order;
+    } catch (reason) {
+      if (reason instanceof OrderAttemptError && reason.rejected) {
+        finishOrderAttempt(ATTEMPT_SLOT, attempt.key);
+        setPendingCreate(false);
+      }
+      throw reason;
+    }
   };
 
-  const openNew = () => {
-    setEditing(null);
-    setDraft(emptyDraft());
+  const openNew = async () => {
+    if (submitting.current || (!referencesReady && !pendingCreate)) return;
+    submitting.current = true;
+    setSaving(true);
     setError('');
-    setFormOpen(true);
+    try {
+      const pending = readOrderAttempt<{ payload: object }>(ATTEMPT_SLOT);
+      if (pending) {
+        const order = await completeCreate(pending);
+        setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)]);
+        void refreshAdminCounts();
+        setFormOpen(false);
+        setNotice('Commande enregistrée avec succès.');
+        return;
+      }
+      setEditing(null);
+      setDraft(emptyDraft());
+      setFormOpen(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Impossible de vérifier la commande précédente.');
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
   };
 
   const openEdit = (order: AdminOrder) => {
@@ -257,6 +327,7 @@ export default function AdminOrdersPage() {
       const variant = availableVariants.find((candidate) => candidate.numericId === item.variant_id);
       return { variant_id: variant?.id || '', quantity: item.quantity };
     });
+    setItemsMappedOnOpen(items.length > 0 && items.every((item) => item.variant_id));
     setEditing(order);
     setDraft({
       customer_name: order.customer?.name || '',
@@ -288,53 +359,72 @@ export default function AdminOrdersPage() {
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!token) return;
-    if (canEditItems && draft.items.some((item) => !item.variant_id || item.quantity < 1)) {
-      setError('Choisissez une variante et une quantité valide pour chaque article.');
-      return;
-    }
+    if (submitting.current || (!editing && !referencesReady && !pendingCreate)) return;
+    submitting.current = true;
     setSaving(true);
     setError('');
+    let savedOrder: AdminOrder;
     try {
-      const payload = {
-        ...draft,
-        items: canEditItems ? draft.items : undefined,
-        customer_email: draft.customer_email || null,
-        delivery_zone_id: draft.delivery_zone_id ? Number(draft.delivery_zone_id) : null,
-        delivery_address: draft.delivery_address || null,
-        desired_date: draft.desired_date ? new Date(draft.desired_date).toISOString() : null,
-        notes: draft.notes || null,
-        internal_notes: draft.internal_notes || null,
-      };
-      await request<AdminOrder>(
-        editing
-          ? `${API_URL}/admin/orders/${editing.id}`
-          : `${API_URL}/admin/orders`,
-        token,
-        {
-          method: editing ? 'PUT' : 'POST',
-          body: JSON.stringify(payload),
-        },
-      );
-      await refreshOrders(token);
-      setFormOpen(false);
-      setNotice(editing ? 'Commande modifiée avec succès.' : 'Commande créée avec succès.');
+      const pending = editing ? null : readOrderAttempt<{ payload: object }>(ATTEMPT_SLOT);
+      if (pending) {
+        savedOrder = await completeCreate(pending);
+      } else {
+        if (canEditItems && draft.items.some((item) => !item.variant_id || item.quantity < 1)) {
+          setError('Choisissez une variante et une quantité valide pour chaque article.');
+          return;
+        }
+        const payload = {
+          ...draft,
+          items: canEditItems ? draft.items : undefined,
+          customer_email: draft.customer_email || null,
+          delivery_zone_id: draft.delivery_zone_id ? Number(draft.delivery_zone_id) : null,
+          delivery_address: draft.delivery_address || null,
+          desired_date: draft.desired_date ? new Date(draft.desired_date).toISOString() : null,
+          notes: draft.notes || null,
+          internal_notes: draft.internal_notes || null,
+          version: editing ? editing.version : undefined,
+        };
+        savedOrder = editing
+          ? await request<AdminOrder>(`/api/v1/admin/orders/${editing.id}`, {
+            method: 'PUT', body: JSON.stringify(payload),
+          })
+          : await completeCreate(beginOrderAttempt(ATTEMPT_SLOT, { payload }));
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'La commande n’a pas pu être enregistrée.');
+      return;
     } finally {
+      submitting.current = false;
       setSaving(false);
+    }
+
+    setOrders((current) =>
+      editing
+        ? current.map((item) => (item.id === savedOrder.id ? savedOrder : item))
+        : [savedOrder, ...current.filter((item) => item.id !== savedOrder.id)],
+    );
+    void refreshAdminCounts();
+    setFormOpen(false);
+    setNotice(editing ? 'Commande modifiée avec succès.' : 'Commande créée avec succès.');
+    setSaving(false);
+
+    try {
+      await refreshOrders();
+    } catch {
+      setError('La commande a bien été enregistrée, mais la liste n’a pas pu être actualisée.');
     }
   };
 
   const handleDelete = async (order: AdminOrder) => {
-    if (!token || !window.confirm(`Supprimer définitivement la commande ${order.order_number} ?`)) {
+    if (!window.confirm(`Supprimer définitivement la commande ${order.order_number} ?`)) {
       return;
     }
     setError('');
     setNotice('');
     try {
-      await request<void>(`${API_URL}/admin/orders/${order.id}`, token, { method: 'DELETE' });
-      await refreshOrders(token);
+      await request<void>(`/api/v1/admin/orders/${order.id}`, { method: 'DELETE' });
+      void refreshAdminCounts();
+      await refreshOrders();
       setNotice(`La commande ${order.order_number} a été supprimée.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'La commande n’a pas pu être supprimée.');
@@ -343,56 +433,7 @@ export default function AdminOrdersPage() {
 
   const clearNotice = () => setNotice('');
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#232524]">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col bg-[#123328] px-5 py-6 text-white md:flex">
-        <Link href="/" className="flex justify-center px-2" aria-label="Retour au site YEMMA">
-          <YemmaLogo className="h-[112px] w-auto" variant="light" />
-        </Link>
-        <div className="mt-12 px-3 text-[10px] font-semibold uppercase tracking-[0.19em] text-white/40">
-          Espace de travail
-        </div>
-        <nav className="mt-3 space-y-1" aria-label="Navigation principale">
-          <Link href="/admin/dashboard" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-white/65 transition hover:bg-white/5 hover:text-white">
-            <ShoppingBag className="h-[18px] w-[18px]" /> Vue d’ensemble
-          </Link>
-          <Link href="/admin/produits" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-white/65 transition hover:bg-white/5 hover:text-white">
-            <Package className="h-[18px] w-[18px]" /> Produits
-          </Link>
-          <Link href="/admin/commandes" aria-current="page" className="flex items-center gap-3 rounded-xl bg-[#C2934B] px-3 py-3 text-sm font-semibold text-[#123328]">
-            <ShoppingBag className="h-[18px] w-[18px]" /> Commandes
-            <span className="ml-auto rounded-full bg-[#123328]/10 px-2 py-0.5 text-xs">{orders.length}</span>
-          </Link>
-        </nav>
-        <div className="mt-auto rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-xs leading-5 text-white/55">
-          Suivez les commandes et leur préparation dans un espace sécurisé.
-        </div>
-        <button type="button" onClick={logout} className="mt-4 flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-white/60 transition hover:bg-white/5 hover:text-white">
-          <LogOut className="h-[18px] w-[18px]" /> Déconnexion
-        </button>
-      </aside>
-
-      <div className="md:pl-[248px]">
-        <header className="sticky top-0 z-20 border-b border-[#EDE5D5] bg-white/90 backdrop-blur-md">
-          <div className="mx-auto flex h-[68px] max-w-[1500px] items-center justify-between px-4 sm:px-7 lg:px-10">
-            <div className="flex items-center gap-3">
-              <Link href="/admin/dashboard" className="md:hidden" aria-label="Retour au dashboard">
-                <YemmaLogo className="h-12 w-auto" variant="original" />
-              </Link>
-              <div>
-                <p className="text-[11px] font-medium text-[#879289]">YEMMA / COMMANDES</p>
-                <p className="text-sm font-semibold text-[#123328]">Suivi des commandes</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Link href="/" target="_blank" className="hidden items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#68756b] hover:bg-[#f2f5ef] sm:flex">
-                Voir le site <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-              <span className="hidden h-8 w-px bg-[#EDE5D5] sm:block" />
-              <span className="hidden text-xs font-semibold text-[#123328] sm:block">Administration</span>
-            </div>
-          </div>
-        </header>
-
+    <div className="text-[#232524]">
         <main className="mx-auto max-w-[1500px] space-y-6 px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
           <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
@@ -400,8 +441,8 @@ export default function AdminOrdersPage() {
               <h1 className="text-3xl font-semibold tracking-[-0.04em] text-[#123328] sm:text-[38px]">Commandes</h1>
               <p className="mt-2 text-sm leading-6 text-[#7b877d]">Consultez, préparez, modifiez et suivez les commandes clients.</p>
             </div>
-            <button type="button" onClick={openNew} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#123328] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1b4837]">
-              <Plus className="h-4 w-4" /> Nouvelle commande
+            <button type="button" onClick={() => void openNew()} disabled={saving || (!referencesReady && !pendingCreate)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#123328] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1b4837]">
+              <Plus className="h-4 w-4" /> {pendingCreate ? 'Vérifier la commande précédente' : 'Nouvelle commande'}
             </button>
           </section>
 
@@ -409,9 +450,15 @@ export default function AdminOrdersPage() {
             <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#f1caca] bg-[#fff4f2] p-4 text-sm text-[#9b3b32]">
               <CircleAlert className="h-4 w-4 shrink-0" />
               <span className="flex-1">{error}</span>
-              <button type="button" onClick={() => { setLoading(true); setError(''); void refreshOrders(token).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Erreur de chargement.')).finally(() => setLoading(false)); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e7c7c1] px-3 py-2 text-xs font-semibold">
+              <button type="button" onClick={() => { setLoading(true); setError(''); void refreshOrders().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Erreur de chargement.')).finally(() => setLoading(false)); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e7c7c1] px-3 py-2 text-xs font-semibold">
                 <RefreshCw className="h-3.5 w-3.5" /> Réessayer
               </button>
+            </div>
+          )}
+          {referencesError && (
+            <div role="status" className="flex items-center gap-3 rounded-xl border border-[#EDE5D5] bg-white px-3 py-2 text-sm text-[#536057]">
+              <span className="flex-1">Catalogue ou zones indisponibles. Les commandes enregistrées restent consultables.</span>
+              <button type="button" onClick={() => void loadReferences()} className="rounded-lg border border-[#EDE5D5] px-3 py-2 text-xs font-semibold">Réessayer</button>
             </div>
           )}
           {notice && (
@@ -456,13 +503,35 @@ export default function AdminOrdersPage() {
                           </span>
                         </div>
                         <p className="mt-1 truncate text-sm text-[#536057]">{order.customer?.name || 'Client'} · {order.customer?.phone || 'Téléphone indisponible'}</p>
+                        {order.fulfillment_method === 'pickup' && <p className="text-xs">Retrait au local</p>}
+                        {order.delivery_latitude != null && order.delivery_longitude != null && (
+                          <details className="mt-2 text-xs leading-6 break-words">
+                            <summary className="cursor-pointer font-semibold">Livraison · {formatMoney(order.delivery_fee)} · {Number(order.delivery_distance_km).toFixed(1)} km estimés</summary>
+                            {order.desired_date && <p>Date souhaitée · {new Intl.DateTimeFormat('fr-TN',{dateStyle:'medium',timeZone:'Africa/Tunis'}).format(new Date(order.desired_date))}</p>}
+                            <p>{order.delivery_address}</p>
+                            <p>{order.delivery_latitude}, {order.delivery_longitude}</p>
+                            <div className="flex flex-wrap gap-3 underline">
+                              <a target="_blank" rel="noreferrer" href={mapsLink({latitude:order.delivery_latitude,longitude:order.delivery_longitude})}>Voir sur Google Maps</a>
+                              <a target="_blank" rel="noreferrer" href={mapsLink({latitude:order.delivery_latitude,longitude:order.delivery_longitude},true)}>Lancer l’itinéraire</a>
+                              <button type="button" onClick={async()=>{try {await navigator.clipboard.writeText(order.delivery_address || '');setNotice('Adresse copiée.')} catch {setError('Copie indisponible. Sélectionnez le texte de l’adresse.')}}}>Copier l’adresse</button>
+                            </div>
+                          </details>
+                        )}
                         <p className="mt-1 text-xs text-[#89948a]">{formatDate(order.created_at)}{order.zone_name ? ` · ${order.zone_name}` : ''}</p>
                       </div>
                       <div className="text-sm lg:w-36 lg:text-right">
                         <p className="font-bold text-[#123328]">{formatMoney(order.total)}</p>
                         <p className="mt-1 text-xs text-[#89948a]">{order.items.length} article{order.items.length === 1 ? '' : 's'}</p>
                       </div>
-                      <div className="flex gap-2 lg:justify-end">
+                      <div className="flex flex-wrap gap-2 lg:justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceOrder(order)}
+                          aria-label={`Créer une facture pour ${order.order_number}`}
+                          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EDE5D5] px-3 text-xs font-semibold text-[#123328] hover:border-[#C2934B]"
+                        >
+                          <FileText className="h-3.5 w-3.5" /> Facture
+                        </button>
                         <button type="button" onClick={() => openEdit(order)} aria-label={`Modifier ${order.order_number}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EDE5D5] px-3 text-xs font-semibold text-[#123328] hover:border-[#C2934B]">
                           <Pencil className="h-3.5 w-3.5" /> Gérer
                         </button>
@@ -484,22 +553,21 @@ export default function AdminOrdersPage() {
             ) : (
               <div className="flex min-h-60 flex-col items-center justify-center px-6 text-center">
                 <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#FAF7F2] text-[#8C5F24]"><AlertCircle className="h-5 w-5" /></span>
-                <p className="mt-3 text-sm font-semibold text-[#123328]">{orders.length ? 'Aucune commande ne correspond' : 'Aucune commande pour le moment'}</p>
-                <p className="mt-1 text-xs text-[#89948a]">{orders.length ? 'Modifiez la recherche ou le filtre de statut.' : 'Les nouvelles commandes apparaîtront ici.'}</p>
+                <p className="mt-3 text-sm font-semibold text-[#123328]">{!ordersLoaded ? 'Historique indisponible' : orders.length ? 'Aucune commande ne correspond' : 'Aucune commande pour le moment'}</p>
+                <p className="mt-1 text-xs text-[#89948a]">{!ordersLoaded ? 'Réessayez de charger les commandes.' : orders.length ? 'Modifiez la recherche ou le filtre de statut.' : 'Les nouvelles commandes apparaîtront ici.'}</p>
               </div>
             )}
           </section>
           <p className="text-center text-[10px] text-[#a0a8a0]">Les prix des articles sont recalculés côté serveur lors de la création ou modification.</p>
         </main>
-      </div>
 
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#123328]/45" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setFormOpen(false); }}>
-          <form onSubmit={handleSave} className="flex h-full w-full max-w-2xl flex-col bg-[#FAF7F2] shadow-2xl">
+        <AdminDialog labelledBy="order-form-title" onClose={() => setFormOpen(false)} busy={saving} className="admin-form-dialog">
+          <form onSubmit={handleSave} className="flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-[#FAF7F2] shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#EDE5D5] bg-white px-5 py-4 sm:px-7">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#879289]">{editing ? editing.order_number : 'Nouvelle commande'}</p>
-                <h2 className="mt-1 text-lg font-semibold text-[#123328]">{editing ? 'Modifier la commande' : 'Créer une commande'}</h2>
+                <h2 id="order-form-title" className="mt-1 text-lg font-semibold text-[#123328]">{editing ? 'Modifier la commande' : 'Créer une commande'}</h2>
               </div>
               <button type="button" disabled={saving} onClick={() => setFormOpen(false)} aria-label="Fermer" className="grid h-9 w-9 place-items-center rounded-lg border border-[#EDE5D5] text-[#536057] disabled:opacity-50">×</button>
             </div>
@@ -516,13 +584,16 @@ export default function AdminOrdersPage() {
                   <input type="email" maxLength={255} value={draft.customer_email} onChange={(event) => setField('customer_email', event.target.value)} className={inputClass} />
                 </label>
                 <label className="text-xs font-semibold text-[#536057]">Zone de livraison
-                  <select value={draft.delivery_zone_id} onChange={(event) => setField('delivery_zone_id', event.target.value)} className={inputClass}>
-                    <option value="">Retrait / sans zone</option>
+                  <select disabled={!referencesReady || editing?.delivery_latitude != null} value={draft.delivery_zone_id} onChange={(event) => setField('delivery_zone_id', event.target.value)} className={inputClass}>
+                    <option value="">{editing?.delivery_latitude != null ? "Grand Tunis · GPS" : "Retrait / sans zone"}</option>
+                    {editing?.delivery_zone_id && !zones.some((zone) => zone.id === editing.delivery_zone_id) && (
+                      <option value={editing.delivery_zone_id}>{editing.zone_name || 'Zone historique'}</option>
+                    )}
                     {zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name} · {formatMoney(zone.fee)}</option>)}
                   </select>
                 </label>
                 <label className="text-xs font-semibold text-[#536057] sm:col-span-2">Adresse de livraison
-                  <textarea maxLength={500} value={draft.delivery_address} onChange={(event) => setField('delivery_address', event.target.value)} className={`${inputClass} min-h-20 py-3`} />
+                  <textarea readOnly={editing?.delivery_latitude != null} maxLength={500} value={draft.delivery_address} onChange={(event) => setField('delivery_address', event.target.value)} className={`${inputClass} min-h-20 py-3`} />
                 </label>
                 <label className="text-xs font-semibold text-[#536057]">Date souhaitée
                   <input type="datetime-local" value={draft.desired_date} onChange={(event) => setField('desired_date', event.target.value)} className={inputClass} />
@@ -546,8 +617,14 @@ export default function AdminOrdersPage() {
                   <h3 className="text-sm font-semibold text-[#123328]">Articles commandés</h3>
                   {canEditItems && <button type="button" onClick={() => setDraft((current) => ({ ...current, items: [...current.items, { variant_id: '', quantity: 1 }] }))} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#123328] hover:bg-white"><Plus className="h-3.5 w-3.5" /> Ajouter</button>}
                 </div>
-                {!canEditItems && <p className="rounded-lg bg-[#f0f1ef] p-3 text-xs text-[#667468]">Les articles sont verrouillés après confirmation pour conserver le détail financier de la commande.</p>}
-                {draft.items.map((item, index) => (
+                {!canEditItems && editing && (
+                  <ul className="space-y-2 rounded-lg bg-[#f0f1ef] p-3 text-xs text-[#536057]">
+                    {editing.items.map((item) => (
+                      <li key={item.id}>{item.quantity} × {item.product_name} · {item.variant_name} · {formatMoney(item.line_total)}</li>
+                    ))}
+                  </ul>
+                )}
+                {canEditItems && draft.items.map((item, index) => (
                   <div key={`${index}-${item.variant_id}`} className="grid grid-cols-[1fr_88px_40px] gap-2">
                     <select required disabled={!canEditItems} value={item.variant_id} onChange={(event) => setItem(index, { variant_id: event.target.value })} className={`${inputClass} min-w-0`} aria-label={`Variante article ${index + 1}`}>
                       <option value="">Choisir un produit / format</option>
@@ -567,15 +644,21 @@ export default function AdminOrdersPage() {
                 </label>
               </section>
             </div>
-            <div className="flex justify-end gap-2 border-t border-[#EDE5D5] bg-white px-5 py-4 sm:px-7">
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[#EDE5D5] bg-white px-5 py-4 sm:px-7">
               <button type="button" disabled={saving} onClick={() => setFormOpen(false)} className="rounded-xl border border-[#EDE5D5] px-4 py-2.5 text-xs font-semibold text-[#536057]">Annuler</button>
-              <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#123328] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">
+              <button type="submit" formNoValidate={!editing && pendingCreate} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#123328] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">
                 {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-                {saving ? 'Enregistrement…' : 'Enregistrer la commande'}
+                {saving ? 'Enregistrement…' : !editing && pendingCreate ? 'Vérifier la commande' : 'Enregistrer la commande'}
               </button>
             </div>
           </form>
-        </div>
+        </AdminDialog>
+      )}
+      {invoiceOrder && (
+        <InvoiceModal
+          order={invoiceOrder}
+          onClose={() => setInvoiceOrder(null)}
+        />
       )}
     </div>
   );

@@ -1,0 +1,88 @@
+.admin-panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  width: min(248px, 88vw);
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overscroll-behavior: contain;
+  transition: transform 240ms ease, visibility 240ms;
+}
+
+.admin-shell[data-open="false"] aside.admin-panel,
+dialog.admin-panel:not([open]) {
+  visibility: hidden;
+  transform: translateX(-100%);
+}
+
+dialog.admin-panel:not([open]) { display: none; }
+dialog.admin-panel::backdrop { background: rgb(18 51 40 / 45%); }
+html:has(dialog.admin-panel[open]) { overflow: hidden; }
+
+@supports (transition-behavior: allow-discrete) {
+  dialog.admin-panel {
+    transition: transform 240ms ease, visibility 240ms, display 240ms allow-discrete, overlay 240ms allow-discrete;
+  }
+  @starting-style {
+    dialog.admin-panel[open] { transform: translateX(-100%); }
+  }
+}
+
+/* Apply the saved desktop preference before showing the workspace. */
+.admin-shell[data-ready="false"] { visibility: hidden; }
+.admin-shell[data-animate="true"] .admin-workspace { transition: padding-left 240ms ease; }
+.admin-shell[data-open="false"] :is(.admin-workspace main, .admin-toolbar) { max-width: none; }
+
+.admin-catalog-results { container-type: inline-size; }
+.admin-catalog-table { display: none; }
+@container (min-width: 980px) {
+  .admin-catalog-table { display: block; }
+  .admin-catalog-list { display: none; }
+}
+
+.admin-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  background: transparent;
+}
+
+.admin-form-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  overflow: hidden;
+}
+
+.admin-dialog::backdrop { background: rgb(18 51 40 / 45%); }
+html:has(.admin-dialog[open]) { overflow: hidden; }
+@media print {
+  .admin-dialog::backdrop { background: transparent; }
+  html:has(.admin-dialog[open]) { overflow: visible; }
+}
+
+.admin-dashboard-card {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.admin-dashboard-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -16px rgb(18 51 40 / 40%);
+}
+
+@media (min-width: 1024px) {
+  .admin-shell[data-open="true"] .admin-workspace { padding-left: 248px; }
+}
+@media (max-width: 1023px) {
+  aside.admin-panel { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell[data-animate="true"] .admin-workspace, .admin-panel, dialog.admin-panel, .admin-dashboard-card { transition: none; }
+}

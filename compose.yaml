@@ -37,7 +37,7 @@ services:
     command:
       - sh
       - -c
-      - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+      - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --reload
 
   frontend:
     build:
@@ -46,6 +46,9 @@ services:
     restart: unless-stopped
     env_file:
       - ./frontend/.env.local
+    environment:
+      ADMIN_API_ORIGIN: http://backend:8000
+      WATCHPACK_POLLING: "true"
     ports:
       - "${FRONTEND_PORT:-3001}:3000"
     volumes:
@@ -54,7 +57,7 @@ services:
       - /app/.next
     depends_on:
       - backend
-    command: npm run dev
+    command: sh -ec "npm install --prefer-offline --no-audit --no-fund && exec npm run dev"
 
 volumes:
   postgres_data:

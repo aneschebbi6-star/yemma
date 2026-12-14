@@ -125,3 +125,85 @@
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .invoice-print-root,
+  .invoice-print-root * {
+    visibility: visible !important;
+  }
+
+  .invoice-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 99999 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .invoice-print-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .invoice-no-print {
+    display: none !important;
+  }
+
+  .invoice-print-root input,
+  .invoice-print-root textarea {
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    color: #232524 !important;
+    box-shadow: none !important;
+    resize: none !important;
+    appearance: none !important;
+  }
+
+  .invoice-print-root input::-webkit-inner-spin-button,
+  .invoice-print-root input::-webkit-outer-spin-button {
+    margin: 0 !important;
+    appearance: none !important;
+  }
+
+  .invoice-print-root tr {
+    break-inside: avoid;
+  }
+
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
+html:has(.delivery-dialog[open]) { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .delivery-dialog[open] { animation: delivery-open 160ms ease-out; }
+  @keyframes delivery-open {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

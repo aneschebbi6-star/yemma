@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Product, ProductVariant } from '@/types';
+import { Product } from '@/types';
 import { addToCart } from '@/lib/cart';
 import { resolveProductImageUrl } from '@/lib/media';
-import { getStaticProductBySlug } from '@/lib/catalog';
+import { fetchProduct, mainProductImage, variantLabel, variantQuantityLimit } from '@/lib/catalog';
+import { useCatalogResource } from '@/lib/use-catalog';
 import {
   ShoppingBag,
   ArrowLeft,
@@ -18,117 +19,103 @@ import {
 import Link from 'next/link';
 
 export default function ProductDetailPage() {
-  const params = useParams();
-  const slug = params?.slug as string;
+  const { slug } = useParams<{ slug: string }>();
+  return <ProductResource key={slug} slug={slug} />;
+}
 
-  const product: Product | null = slug ? getStaticProductBySlug(slug) : null;
-  const orderableVariants =
-    product?.variants.filter((variant) => variant.is_available && variant.in_stock !== false) ?? [];
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
-    orderableVariants.find((variant) => variant.is_default) ||
-      orderableVariants[0] ||
-      product?.variants[0] ||
-      null,
-  );
-  const [selectedImage, setSelectedImage] = useState<string | null>(
-    product?.images?.find((image) => image.is_main && image.image_url)?.image_url ||
-      product?.images?.find((image) => image.image_url)?.image_url ||
-      null,
-  );
-  const fillings = product?.fillings ?? [];
-  const [selectedFilling, setSelectedFilling] = useState<string | null>(
-    fillings.length > 0 ? selectedVariant?.filling ?? fillings[0].name : null,
-  );
-  // Tailles proposées pour la farce choisie (toutes les variantes si pas de farce)
-  const shownVariants =
-    product?.variants.filter((variant) => !selectedFilling || variant.filling === selectedFilling) ??
-    [];
-
-  const chooseFilling = (filling: string) => {
-    if (!product) return;
-    setSelectedFilling(filling);
-    const sameFilling = product.variants.filter(
-      (variant) =>
-        variant.filling === filling && variant.is_available && variant.in_stock !== false,
-    );
-    // Garde la même taille si elle existe pour la nouvelle farce
-    setSelectedVariant(
-      sameFilling.find((variant) => variant.name === selectedVariant?.name) ||
-        sameFilling[0] ||
-        null,
-    );
-  };
-
-  const [quantity, setQuantity] = useState<number>(1);
-  const [addedNotice, setAddedNotice] = useState<boolean>(false);
-  const loading = false;
-
-  const handleAddToCart = () => {
-    if (!product || !selectedVariant) return;
-
-    addToCart({
-      variantId: selectedVariant.public_id,
-      productSlug: product.slug,
-      productName: product.name,
-      variantName: selectedVariant.filling
-        ? `${selectedVariant.filling} · ${selectedVariant.name}`
-        : selectedVariant.name,
-      unit: selectedVariant.unit,
-      unitPrice: selectedPrice,
-      quantity: quantity,
-      imageUrl: resolveProductImageUrl(
-        selectedImage || product.images?.find((image) => image.image_url)?.image_url,
-      ),
-    });
-
-    setAddedNotice(true);
-    setTimeout(() => setAddedNotice(false), 3500);
-  };
+function ProductResource({ slug }: { slug: string }) {
+  const load = useCallback((signal: AbortSignal) => fetchProduct(slug, signal), [slug]);
+  const { data: product, loading, error, retry } = useCatalogResource(load);
 
   if (loading) {
     return (
       <div className="py-32 text-center space-y-4">
         <div className="w-8 h-8 border-2 border-yemma-gold border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="font-serif text-xl text-yemma-green">
+        <p className="font-serif text-xl text-yemma-green" role="status">
           Chargement de la fiche gastronomique...
         </p>
       </div>
     );
   }
 
-  if (!product) {
+  if (error || !product) {
     return (
       <div className="py-24 text-center space-y-4 max-w-md mx-auto">
-        <h1 className="font-serif text-3xl font-bold text-yemma-green">Plat introuvable</h1>
+        <h1 className="font-serif text-3xl font-bold text-yemma-green">{error ? 'Fiche indisponible' : 'Plat introuvable'}</h1>
         <p className="text-xs text-yemma-dark/60 font-light">
-          Cette création culinaire n’est plus disponible ou l’adresse a été modifiée.
+          {error ? 'Impossible de charger cette fiche. Réessayez dans un instant.' : 'Cette création culinaire n’est plus disponible ou l’adresse a été modifiée.'}
         </p>
-        <Link
+        {error ? (
+          <button type="button" onClick={retry} className="inline-block px-6 py-2.5 rounded-full bg-yemma-green text-yemma-gold font-bold text-xs uppercase tracking-wider shadow">
+            Réessayer
+          </button>
+        ) : <Link
           href="/menu"
           className="inline-block px-6 py-2.5 rounded-full bg-yemma-green text-yemma-gold font-bold text-xs uppercase tracking-wider shadow"
         >
           Retourner au menu
-        </Link>
+        </Link>}
       </div>
     );
   }
 
-  const mainImage =
-    selectedImage ||
-    product.images?.find((image) => image.is_main && image.image_url)?.image_url ||
-    product.images?.find((image) => image.image_url)?.image_url;
+  return <ProductDetail product={product} />;
+}
 
-  const selectedPrice = Number(
-    selectedVariant?.discounted_price ?? selectedVariant?.price ?? 0,
-  );
+function ProductDetail({ product }: { product: Product }) {
+  const orderable = product.variants.filter((variant) => variantQuantityLimit(variant) > 0);
+  const defaultVariant = orderable.find((variant) => variant.is_default) ?? orderable[0] ?? product.variants[0];
+  const [selectedVariantId, setSelectedVariantId] = useState<number | undefined>();
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [chosenFilling, setChosenFilling] = useState<string | null>(null);
+  const [requestedQuantity, setQuantity] = useState(1);
+  const [cartNotice, setCartNotice] = useState<'added' | 'limit' | null>(null);
+
+  useEffect(() => {
+    if (cartNotice !== 'added') return;
+    const timer = setTimeout(() => setCartNotice(null), 3500);
+    return () => clearTimeout(timer);
+  }, [cartNotice]);
+
+  const fillings = product.fillings?.filter((filling) => product.variants.some((variant) => variant.filling === filling.name)) ?? [];
+  const selectedFilling = fillings.some((filling) => filling.name === chosenFilling)
+    ? chosenFilling : defaultVariant?.filling ?? fillings[0]?.name;
+  const shownVariants = product.variants.filter((variant) => !selectedFilling || !variant.filling || variant.filling === selectedFilling);
+  const selectedVariant = shownVariants.find((variant) => variant.id === selectedVariantId)
+    ?? shownVariants.find((variant) => variant.id === defaultVariant?.id)
+    ?? orderable.find((variant) => variant.filling === selectedFilling)
+    ?? shownVariants[0];
+  const mainImage = product.images.find((image) => image.image_url === selectedImage)?.image_url ?? mainProductImage(product);
+
+  const selectedPrice = selectedVariant?.discounted_price ?? selectedVariant?.price ?? 0;
+  const maxQuantity = selectedVariant ? variantQuantityLimit(selectedVariant) : 0;
+  const quantity = Math.min(requestedQuantity, Math.max(1, maxQuantity));
   const lineTotal = selectedPrice * quantity;
-  const hasAvailableVariant = product.variants.some(
-    (variant) => variant.is_available && variant.in_stock !== false,
-  );
-  const canOrder =
-    product.is_available &&
-    Boolean(selectedVariant?.is_available) &&
-    selectedVariant?.in_stock !== false;
+  const hasAvailableVariant = orderable.length > 0;
+  const canOrder = product.is_available && maxQuantity > 0;
+
+  function chooseFilling(filling: string) {
+    setChosenFilling(filling);
+    const sameFilling = orderable.filter((variant) => variant.filling === filling);
+    setSelectedVariantId((sameFilling.find((variant) => variant.name === selectedVariant?.name) ?? sameFilling[0])?.id);
+    setCartNotice(null);
+  }
+
+  function handleAddToCart() {
+    if (!canOrder || !selectedVariant) return;
+    const added = addToCart({
+      variantId: selectedVariant.public_id,
+      productSlug: product.slug,
+      productName: product.name,
+      variantName: variantLabel(selectedVariant),
+      unit: selectedVariant.unit,
+      unitPrice: selectedPrice,
+      quantity,
+      maxQuantity,
+      imageUrl: resolveProductImageUrl(mainImage),
+    });
+    setCartNotice(added ? 'added' : 'limit');
+  }
 
   return (
     <div className="py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-8">
@@ -296,8 +283,8 @@ export default function ProductDetailPage() {
                 {shownVariants.map((v) => (
                   <button
                     key={v.id}
-                    onClick={() => setSelectedVariant(v)}
-                    disabled={!v.is_available || v.in_stock === false}
+                    onClick={() => { setSelectedVariantId(v.id); setCartNotice(null); }}
+                    disabled={variantQuantityLimit(v) === 0}
                     className={`flex items-center justify-between p-3.5 rounded-xl border text-sm transition-all duration-200 ${
                       selectedVariant?.id === v.id
                         ? 'border-yemma-gold bg-yemma-ivory text-yemma-green font-bold shadow-sm ring-1 ring-yemma-gold'
@@ -381,6 +368,7 @@ export default function ProductDetailPage() {
                 <span className="px-4 font-bold text-sm text-yemma-green">{quantity}</span>
                 <button
                   onClick={() => setQuantity(quantity + 1)}
+                  disabled={quantity >= maxQuantity}
                   className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-yemma-gold/20 text-yemma-dark font-bold transition-colors"
                   aria-label="Augmenter la quantité"
                 >
@@ -411,12 +399,13 @@ export default function ProductDetailPage() {
               </Link>
             </div>
 
-            {addedNotice && (
+            {cartNotice === 'added' && (
               <div className="flex items-center space-x-2 text-xs text-green-800 bg-green-50 p-3 rounded-xl border border-green-200 animate-in fade-in">
                 <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />
                 <span>Spécialité ajoutée au panier avec succès !</span>
               </div>
             )}
+            {cartNotice === 'limit' && <p className="text-xs text-yemma-terracotta" role="status">Cette quantité dépasse la limite disponible pour ce format.</p>}
           </div>
         </div>
       </div>

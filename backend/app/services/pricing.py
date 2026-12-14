@@ -62,8 +62,8 @@ class PricingService:
                     f"Le produit lié à la variante « {variant.name} » n'est pas disponible."
                 )
 
-            if variant.track_stock and variant.stock_quantity <= 0:
-                raise PricingError(f"La variante « {variant.name} » est en rupture de stock.")
+            if variant.track_stock and variant.stock_quantity < item_req.quantity:
+                raise PricingError(f"Stock insuffisant pour la variante « {variant.display_name} ».")
 
             unit_price = discounted_unit_price(
                 variant.price, product.discount_percent or Decimal("0")
@@ -109,6 +109,7 @@ class PricingService:
             select(ProductVariant)
             .where(ProductVariant.public_id == public_id)
             .options(selectinload(ProductVariant.product))
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 

@@ -5,8 +5,11 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import field_validator
+from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SECRET_KEY = "dev_secret_key_changez_en_production"
+DEV_ADMIN_PASSWORD = "changez_ce_mot_de_passe"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -72,17 +75,26 @@ class Settings(BaseSettings):
         return self.database_url_sync
 
     # Sécurité JWT
-    secret_key: str = "dev_secret_key_changez_en_production"
+    secret_key: str = DEV_SECRET_KEY
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 7
 
     # CORS
-    allowed_origins: str = "http://localhost:3000"
+    allowed_origins: str = "http://localhost:3000,http://localhost:3001"
 
     @property
     def allowed_origins_list(self) -> list[str]:
-        return [o.strip() for o in self.allowed_origins.split(",")]
+        origins = [value.strip() for value in self.allowed_origins.split(",") if value.strip()]
+        for origin in origins:
+            parsed = urlsplit(origin)
+            if (
+                "*" in origin or parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username is not None or parsed.path or parsed.query or parsed.fragment
+                or (self.is_production and parsed.scheme != "https")
+            ):
+                raise ValueError("ALLOWED_ORIGINS doit contenir uniquement des origines explicites et valides.")
+        return origins
 
     # Stockage médias
     storage_backend: str = "local"
@@ -91,7 +103,7 @@ class Settings(BaseSettings):
 
     # Admin seed
     admin_email: str = "admin@yemma.tn"
-    admin_password: str = "changez_ce_mot_de_passe"
+    admin_password: str = DEV_ADMIN_PASSWORD
 
     # Environnement
     environment: str = "development"
@@ -99,9 +111,36 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        return self.environment == "production"
+        return self.environment.strip().lower() == "production"
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.is_production:
+            secret = (self.secret_key or "").strip()
+            if (
+                not secret
+                or secret == DEV_SECRET_KEY
+                or secret.startswith("dev_")
+                or len(secret) < 32
+            ):
+                raise ValueError(
+                    "SECRET_KEY invalide ou absente en production (32 caractères minimum, valeur de développement interdite)."
+                )
+            admin_pw = (self.admin_password or "").strip()
+            if not admin_pw or admin_pw == DEV_ADMIN_PASSWORD or len(admin_pw) < 12:
+                raise ValueError(
+                    "ADMIN_PASSWORD invalide ou absent en production (12 caractères minimum, mot de passe de développement interdit)."
+                )
+        return self
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    try:
+        settings = Settings()
+        settings.allowed_origins_list  # Validate the deployment allowlist at startup.
+        return settings
+    except (ValidationError, ValueError):
+        raise RuntimeError(
+            "Configuration Yemma invalide. Vérifiez les URL, origines et paramètres de production."
+        ) from None

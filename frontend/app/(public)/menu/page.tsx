@@ -2,15 +2,10 @@
 
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Product } from '@/types';
+import { Category, Product } from '@/types';
 import { resolveProductImageUrl } from '@/lib/media';
-import {
-  CATEGORY_ORDER,
-  STATIC_CATEGORIES,
-  STATIC_PRODUCTS,
-  getSignatureProducts,
-  hasPriceToConfirm,
-} from '@/lib/catalog';
+import { fetchMenu, getSignatureProducts, hasPriceToConfirm, mainProductImage, SIGNATURE_SLUGS } from '@/lib/catalog';
+import { useCatalogResource } from '@/lib/use-catalog';
 import {
   ArrowRight,
   Search,
@@ -24,27 +19,8 @@ import {
   MessageCircle,
 } from 'lucide-react';
 
-const CATEGORY_FILTERS = [
-  { value: 'all', label: 'Tout' },
-  { value: 'snacks', label: 'Snacks' },
-  { value: 'plats', label: 'Plats' },
-  { value: 'salades', label: 'Salades' },
-] as const;
-
-type CategoryFilter = (typeof CATEGORY_FILTERS)[number]['value'];
-
-const IMG = '/images/produits';
-
-/** Photo d'illustration de chaque catégorie. */
-const CATEGORY_IMAGES: Record<string, string> = {
-  snacks: `${IMG}/msemen.jpg`,
-  plats: `${IMG}/tajine-agneau-pruneaux-abricots.jpg`,
-  salades: `${IMG}/zaalouk-aubergine-poivron.jpg`,
-};
-
-const SIGNATURES = getSignatureProducts();
-const SIGNATURE_SLUGS = new Set(SIGNATURES.map((p) => p.slug));
-const FEATURED: Product | undefined = SIGNATURES[0];
+const ILLUSTRATED_CATEGORIES = ['snacks', 'plats', 'salades'];
+const CATEGORY_LABELS = new Map([['dessert', 'Desserts'], ['packs', 'Packs'], ['sans-categorie', 'Autres spécialités']]);
 
 const STEPS = [
   { icon: MousePointerClick, title: 'Choisissez', text: 'Un plat, sa farce, sa taille ou son format.' },
@@ -56,14 +32,22 @@ function minPrice(p: Product): number {
   return Math.min(...p.variants.map((variant) => variant.discounted_price ?? variant.price));
 }
 
-function categoryRank(p: Product): number {
-  return CATEGORY_ORDER[p.category ?? ''] ?? 99;
+function categorySlug(product: Product): string {
+  const category = product.category ?? product.category_slug ?? 'sans-categorie';
+  return category === 'plat' ? 'plats' : category;
 }
 
-function countFor(value: CategoryFilter): number {
-  return value === 'all'
-    ? STATIC_PRODUCTS.length
-    : STATIC_PRODUCTS.filter((p) => p.category === value).length;
+function menuCategories(categories: Category[], products: Product[]) {
+  const groups = new Map(categories.map(({ slug, ...category }) => [slug, { ...category, slug }]));
+  for (const product of products) {
+    const slug = categorySlug(product);
+    if (!groups.has(slug)) {
+      groups.set(slug, { slug, id: product.category_id ?? product.id, name: CATEGORY_LABELS.get(slug) ?? slug, sort_order: Number.MAX_SAFE_INTEGER });
+    }
+  }
+  return Array.from(groups.values()).filter((category) =>
+    ILLUSTRATED_CATEGORIES.includes(category.slug) || products.some((product) => categorySlug(product) === category.slug),
+  ).sort((a, b) => a.sort_order - b.sort_order);
 }
 
 /** Petit texte d'aide sous le prix : farces, formats ou unité. */
@@ -80,9 +64,7 @@ function priceSuffix(p: Product): string {
 function ProductCard({ p }: { p: Product }) {
   const available =
     p.is_available && p.variants.some((variant) => variant.is_available && variant.in_stock !== false);
-  const image =
-    p.images?.find((img) => img.is_main && img.image_url)?.image_url ||
-    p.images?.find((img) => img.image_url)?.image_url;
+  const image = mainProductImage(p);
   const hint = optionsHint(p);
 
   return (
@@ -102,7 +84,7 @@ function ProductCard({ p }: { p: Product }) {
             {p.taste}
           </span>
         )}
-        {SIGNATURE_SLUGS.has(p.slug) && (
+        {SIGNATURE_SLUGS.includes(p.slug) && (
           <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-yemma-gold px-3 py-1 text-[11px] font-bold text-yemma-dark shadow">
             <Star className="w-3 h-3 fill-current" />
             Signature
@@ -136,7 +118,7 @@ function ProductCard({ p }: { p: Product }) {
               {p.variants.length > 1 ? 'À partir de' : 'Prix'}
             </span>
             <span className="text-lg font-bold text-yemma-terracotta">
-              {minPrice(p).toFixed(3)} TND
+              {p.variants.length ? `${minPrice(p).toFixed(3)} TND` : 'Indisponible'}
               <span className="text-xs font-semibold text-yemma-dark/50">{priceSuffix(p)}</span>
             </span>
             {(hint || hasPriceToConfirm(p)) && (
@@ -168,26 +150,37 @@ function ProductGrid({ products }: { products: Product[] }) {
 }
 
 export default function MenuPage() {
-  const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const listRef = useRef<HTMLDivElement>(null);
+  const { data, loading, error, retry } = useCatalogResource(fetchMenu);
+  const products = data?.products ?? [];
+  const categories = menuCategories(data?.categories ?? [], products);
+  const categoryRanks = new Map(categories.map((category, index) => [category.slug, index]));
+  const categoryFilters = [{ value: 'all', label: 'Tout' }, ...categories.map(({ slug, name }) => ({ value: slug, label: name }))];
+  const FEATURED = getSignatureProducts(products)[0];
+  const activeCategory = categoryRanks.has(selectedCategory) ? selectedCategory : 'all';
+  const countFor = (value: string) => value === 'all'
+    ? products.length
+    : products.filter((product) => categorySlug(product) === value).length;
 
   const query = searchQuery.trim().toLowerCase();
-  const filteredProducts = STATIC_PRODUCTS.filter((p) => {
-    if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
+  const filteredProducts = products.filter((p) => {
+    if (activeCategory !== 'all' && categorySlug(p) !== activeCategory) return false;
     if (!query) return true;
     return (
       p.name.toLowerCase().includes(query) ||
       (p.description ?? '').toLowerCase().includes(query) ||
       (p.ingredients ?? '').toLowerCase().includes(query)
     );
-  }).sort((a, b) => categoryRank(a) - categoryRank(b) || minPrice(a) - minPrice(b));
+  }).sort((a, b) => (categoryRanks.get(categorySlug(a)) ?? 0) - (categoryRanks.get(categorySlug(b)) ?? 0)
+    || minPrice(a) - minPrice(b));
 
   // Vue « Tout » sans recherche : la carte est rangée par catégorie
-  const groupByCategory = selectedCategory === 'all' && !query;
-  const groups = STATIC_CATEGORIES.map((category) => ({
+  const groupByCategory = activeCategory === 'all' && !query;
+  const groups = categories.map((category) => ({
     category,
-    products: filteredProducts.filter((p) => p.category === category.slug),
+    products: filteredProducts.filter((p) => categorySlug(p) === category.slug),
   })).filter((group) => group.products.length > 0);
 
   const resetFilters = () => {
@@ -196,7 +189,7 @@ export default function MenuPage() {
   };
 
   // Tuile de catégorie : filtre puis descend jusqu'à la liste
-  const showCategory = (value: CategoryFilter) => {
+  const showCategory = (value: string) => {
     setSelectedCategory(value);
     setSearchQuery('');
     listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -229,7 +222,7 @@ export default function MenuPage() {
           </p>
           <ul className="mt-8 flex flex-wrap gap-3 text-sm">
             {[
-              { icon: ChefHat, text: `${STATIC_PRODUCTS.length} spécialités maison` },
+              { icon: ChefHat, text: `${products.length} spécialités maison` },
               { icon: Clock, text: 'Précommande 24–48 h' },
               { icon: Truck, text: 'Livraison Grand Tunis' },
             ].map(({ icon: Icon, text }) => (
@@ -249,15 +242,15 @@ export default function MenuPage() {
         <div className="max-w-6xl mx-auto">
           {/* Catégories illustrées */}
           <div className="grid grid-cols-3 gap-3 sm:gap-6">
-            {STATIC_CATEGORIES.map((category) => (
+            {categories.filter((category) => ILLUSTRATED_CATEGORIES.includes(category.slug)).map((category) => (
               <button
                 key={category.slug}
                 type="button"
-                onClick={() => showCategory(category.slug as CategoryFilter)}
+                onClick={() => showCategory(category.slug)}
                 className="group relative aspect-[3/4] sm:aspect-[4/3] overflow-hidden rounded-2xl sm:rounded-3xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yemma-gold"
               >
                 <img
-                  src={CATEGORY_IMAGES[category.slug]}
+                  src={resolveProductImageUrl(category.image_url)}
                   alt=""
                   aria-hidden
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
@@ -270,7 +263,7 @@ export default function MenuPage() {
                   <span className="block font-serif text-lg sm:text-3xl font-bold">{category.name}</span>
                   <span className="mt-0.5 hidden sm:block text-sm text-white/75">{category.description}</span>
                   <span className="mt-1 sm:mt-3 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-yemma-gold">
-                    {countFor(category.slug as CategoryFilter)} plats
+                    {countFor(category.slug)} plats
                     <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </span>
@@ -286,7 +279,7 @@ export default function MenuPage() {
             >
               <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[340px] overflow-hidden">
                 <img
-                  src={resolveProductImageUrl(FEATURED.images[0]?.image_url)}
+                  src={resolveProductImageUrl(mainProductImage(FEATURED))}
                   alt={FEATURED.name}
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
@@ -318,7 +311,7 @@ export default function MenuPage() {
                   <span>
                     <span className="block text-xs text-yemma-dark/50">À partir de</span>
                     <span className="text-2xl font-bold text-yemma-terracotta">
-                      {minPrice(FEATURED).toFixed(3)} TND
+                      {FEATURED.variants.length ? `${minPrice(FEATURED).toFixed(3)} TND` : 'Indisponible'}
                     </span>
                   </span>
                   <span className="inline-flex h-12 items-center gap-2 rounded-full bg-yemma-green px-6 text-sm font-bold text-yemma-gold group-hover:bg-yemma-green-light transition-colors">
@@ -340,8 +333,8 @@ export default function MenuPage() {
               aria-label="Filtrer par catégorie"
               className="-mx-4 px-4 flex gap-2 overflow-x-auto md:mx-0 md:px-0 [scrollbar-width:none]"
             >
-              {CATEGORY_FILTERS.map((category) => {
-                const isSelected = selectedCategory === category.value;
+              {categoryFilters.map((category) => {
+                const isSelected = activeCategory === category.value;
                 return (
                   <button
                     key={category.value}
@@ -388,7 +381,18 @@ export default function MenuPage() {
 
           {/* Plats */}
           <div className="mt-10">
-            {filteredProducts.length === 0 ? (
+            {loading || error ? (
+              <div className="py-16 text-center rounded-3xl bg-white border border-yemma-gold/15">
+                <p className="font-serif text-xl font-bold text-yemma-green" role={error ? 'alert' : 'status'}>
+                  {error ? 'Impossible de charger la carte.' : 'Chargement de la carte…'}
+                </p>
+                {error && (
+                  <button type="button" onClick={retry} className="mt-6 h-10 px-6 rounded-full bg-yemma-green text-yemma-ivory text-sm font-semibold">
+                    Réessayer
+                  </button>
+                )}
+              </div>
+            ) : filteredProducts.length === 0 ? (
               <div className="py-16 text-center rounded-3xl bg-white border border-yemma-gold/15">
                 <h2 className="font-serif text-xl font-bold text-yemma-green">Aucun plat trouvé</h2>
                 <p className="mt-2 text-sm text-yemma-dark/60">

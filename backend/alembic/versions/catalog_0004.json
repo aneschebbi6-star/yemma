@@ -1,0 +1,551 @@
+{
+  "categories": [
+    {
+      "name": "Snacks",
+      "slug": "snacks",
+      "description": "Msemen, briouates et harcha.",
+      "sort_order": 1,
+      "image_url": "/images/produits/msemen.jpg"
+    },
+    {
+      "name": "Plats",
+      "slug": "plats",
+      "description": "Tajines, couscous et bastilla.",
+      "sort_order": 2,
+      "image_url": "/images/produits/tajine-agneau-pruneaux-abricots.jpg"
+    },
+    {
+      "name": "Salades",
+      "slug": "salades",
+      "description": "Salades cuites marocaines.",
+      "sort_order": 3,
+      "image_url": "/images/produits/zaalouk-aubergine-poivron.jpg"
+    }
+  ],
+  "products": [
+    {
+      "name": "Msemen",
+      "slug": "msemen",
+      "category": "snacks",
+      "taste": "Nature ou farci",
+      "description": "Msemen feuilleté maison, préparé avec beurre animal, huile d’olive et huile de tournesol. À déguster nature ou farci au poulet ou au thon : choisissez votre farce et votre taille.",
+      "ingredients": "Farine, semoule, beurre animal, huile d’olive, huile de tournesol, sel. Farce selon le choix (voir ci-dessous).",
+      "allergens": "Gluten, lait. Poisson pour la farce au thon.",
+      "is_available": true,
+      "fillings": [
+        {
+          "name": "Nature",
+          "description": "Non farci. Préparé avec beurre animal, huile d’olive et huile de tournesol."
+        },
+        {
+          "name": "Poulet",
+          "description": "Escalope de poulet, poivron vert, oignon caramélisé, fromage fondu en triangle et harissa 100 % maison en option."
+        },
+        {
+          "name": "Thon",
+          "description": "Thon, mozzarella traditionnelle et harissa 100 % maison en option."
+        }
+      ],
+      "sort_order": 0,
+      "images": [
+        {
+          "image_url": "/images/produits/msemen.jpg",
+          "alt_text": "Msemen maison",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "10 cm",
+          "filling": "Nature",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": false,
+          "price": "1.599",
+          "legacy_cart_id": "msemen--nature-10-cm"
+        },
+        {
+          "name": "15 cm",
+          "filling": "Nature",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": false,
+          "price": "2.099",
+          "legacy_cart_id": "msemen--nature-15-cm"
+        },
+        {
+          "name": "18 cm",
+          "filling": "Nature",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 2,
+          "price_to_confirm": false,
+          "price": "2.399",
+          "legacy_cart_id": "msemen--nature-18-cm"
+        },
+        {
+          "name": "10 cm",
+          "filling": "Poulet",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 3,
+          "price_to_confirm": false,
+          "price": "3.999",
+          "legacy_cart_id": "msemen--poulet-10-cm"
+        },
+        {
+          "name": "15 cm",
+          "filling": "Poulet",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 4,
+          "price_to_confirm": false,
+          "price": "6.999",
+          "legacy_cart_id": "msemen--poulet-15-cm"
+        },
+        {
+          "name": "18 cm",
+          "filling": "Poulet",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 5,
+          "price_to_confirm": false,
+          "price": "7.999",
+          "legacy_cart_id": "msemen--poulet-18-cm"
+        },
+        {
+          "name": "10 cm",
+          "filling": "Thon",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 6,
+          "price_to_confirm": false,
+          "price": "3.499",
+          "legacy_cart_id": "msemen--thon-10-cm"
+        },
+        {
+          "name": "15 cm",
+          "filling": "Thon",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 7,
+          "price_to_confirm": false,
+          "price": "6.999",
+          "legacy_cart_id": "msemen--thon-15-cm"
+        },
+        {
+          "name": "18 cm",
+          "filling": "Thon",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 8,
+          "price_to_confirm": false,
+          "price": "7.999",
+          "legacy_cart_id": "msemen--thon-18-cm"
+        }
+      ]
+    },
+    {
+      "name": "Briouates poulet-amandes",
+      "slug": "briouates-poulet-amandes",
+      "category": "snacks",
+      "taste": "Sucré-salé",
+      "description": "Feuilles de brick croustillantes garnies de poulet effiloché, amandes grillées, cannelle et épices douces.",
+      "ingredients": "Feuille de brick, poulet, amandes, oignon, cannelle, épices, beurre.",
+      "allergens": "Gluten, fruits à coque (amandes), lait.",
+      "is_available": true,
+      "sort_order": 1,
+      "images": [
+        {
+          "image_url": "/images/produits/briouates-poulet-amandes.jpg",
+          "alt_text": "Briouates poulet-amandes",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "1 kg",
+          "unit": "kilo",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": false,
+          "price": "65.000",
+          "legacy_cart_id": "briouates-poulet-amandes--1-kg"
+        }
+      ]
+    },
+    {
+      "name": "Harcha beurre & miel",
+      "slug": "harcha-beurre-miel",
+      "category": "snacks",
+      "taste": "Sucré",
+      "description": "Galette de semoule moelleuse et dorée, servie avec beurre et miel.",
+      "ingredients": "Semoule, beurre, lait, sucre, levure, miel.",
+      "allergens": "Gluten, lait.",
+      "is_available": true,
+      "sort_order": 2,
+      "images": [
+        {
+          "image_url": "/images/produits/harcha-beurre-miel.jpg",
+          "alt_text": "Harcha beurre et miel",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "Pièce",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": true,
+          "price": "1.200",
+          "legacy_cart_id": "harcha-beurre-miel--pi-ce"
+        },
+        {
+          "name": "Lot de 6",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": true,
+          "price": "6.500",
+          "legacy_cart_id": "harcha-beurre-miel--lot-de-6"
+        }
+      ]
+    },
+    {
+      "name": "Tajine poulet, citron confit & olives",
+      "slug": "tajine-poulet-citron-olives",
+      "category": "plats",
+      "taste": "Plat mijoté",
+      "description": "Poulet mijoté au gingembre, safran et coriandre, citron confit maison et olives violettes.",
+      "ingredients": "Poulet, citron confit, olives, oignon, ail, gingembre, safran, coriandre, persil.",
+      "allergens": "—",
+      "preorder_delay_days": 1,
+      "is_available": true,
+      "sort_order": 3,
+      "images": [
+        {
+          "image_url": "/images/produits/tajine-poulet-citron-olives.jpg",
+          "alt_text": "Tajine poulet citron olives",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "1 personne",
+          "unit": "personne",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": true,
+          "price": "18.000",
+          "legacy_cart_id": "tajine-poulet-citron-olives--1-personne"
+        },
+        {
+          "name": "4 personnes",
+          "unit": "personne",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": true,
+          "price": "65.000",
+          "legacy_cart_id": "tajine-poulet-citron-olives--4-personnes"
+        }
+      ]
+    },
+    {
+      "name": "Tajine agneau, pruneaux & abricots",
+      "slug": "tajine-agneau-pruneaux-abricots",
+      "category": "plats",
+      "taste": "Sucré-salé",
+      "description": "Agneau fondant confit à la cannelle, pruneaux et abricots caramélisés, amandes et sésame.",
+      "ingredients": "Agneau, pruneaux, abricots secs, oignon, cannelle, miel, amandes, sésame.",
+      "allergens": "Fruits à coque (amandes), sésame.",
+      "preorder_delay_days": 1,
+      "is_available": true,
+      "sort_order": 4,
+      "images": [
+        {
+          "image_url": "/images/produits/tajine-agneau-pruneaux-abricots.jpg",
+          "alt_text": "Tajine agneau pruneaux abricots",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "1 personne",
+          "unit": "personne",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": true,
+          "price": "28.000",
+          "legacy_cart_id": "tajine-agneau-pruneaux-abricots--1-personne"
+        },
+        {
+          "name": "4 personnes",
+          "unit": "personne",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": true,
+          "price": "105.000",
+          "legacy_cart_id": "tajine-agneau-pruneaux-abricots--4-personnes"
+        }
+      ]
+    },
+    {
+      "name": "Couscous aux sept légumes & tfaya",
+      "slug": "couscous-legumes-tfaya",
+      "category": "plats",
+      "taste": "Plat mijoté",
+      "description": "Semoule roulée à la main, viande fondante, sept légumes, pois chiches et tfaya d’oignons caramélisés aux raisins secs.",
+      "ingredients": "Semoule de blé, viande, carotte, courgette, potiron, navet, pomme de terre, chou, pois chiches, oignon, raisins secs, cannelle, smen, épices.",
+      "allergens": "Gluten, lait.",
+      "preorder_delay_days": 1,
+      "is_available": true,
+      "sort_order": 5,
+      "images": [
+        {
+          "image_url": "/images/produits/couscous-legumes-tfaya.jpg",
+          "alt_text": "Couscous aux sept légumes et tfaya",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "1 personne",
+          "unit": "personne",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": true,
+          "price": "20.000",
+          "legacy_cart_id": "couscous-legumes-tfaya--1-personne"
+        },
+        {
+          "name": "4 personnes",
+          "unit": "personne",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": true,
+          "price": "75.000",
+          "legacy_cart_id": "couscous-legumes-tfaya--4-personnes"
+        }
+      ]
+    },
+    {
+      "name": "Bastilla au poulet & amandes",
+      "slug": "bastilla-poulet-amandes",
+      "category": "plats",
+      "taste": "Sucré-salé",
+      "description": "Feuilles de pastilla dorées et croustillantes, farcies de poulet effiloché aux épices douces et d’amandes, saupoudrées de cannelle.",
+      "ingredients": "Feuille de pastilla, poulet, amandes, oignon, œuf, cannelle, safran, épices, beurre, sucre glace.",
+      "allergens": "Gluten, fruits à coque (amandes), œuf, lait.",
+      "preorder_delay_days": 1,
+      "is_available": true,
+      "sort_order": 6,
+      "images": [
+        {
+          "image_url": "/images/produits/bastilla-poulet-amandes.jpg",
+          "alt_text": "Bastilla au poulet et amandes",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "1 kg",
+          "unit": "kilo",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": false,
+          "price": "70.000",
+          "legacy_cart_id": "bastilla-poulet-amandes--1-kg"
+        }
+      ]
+    },
+    {
+      "name": "Zaalouk aubergine & poivron",
+      "slug": "zaalouk-aubergine-poivron",
+      "category": "salades",
+      "taste": "Salade cuite",
+      "description": "Caviar d’aubergines et poivrons à la tomate, ail, cumin et huile d’olive.",
+      "ingredients": "Aubergine, poivron, tomate, ail, cumin, paprika, coriandre, huile d’olive.",
+      "allergens": "—",
+      "is_available": true,
+      "sort_order": 7,
+      "images": [
+        {
+          "image_url": "/images/produits/zaalouk-aubergine-poivron.jpg",
+          "alt_text": "Zaalouk aubergine poivron",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "Barquette 250 g",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": true,
+          "price": "6.500",
+          "legacy_cart_id": "zaalouk-aubergine-poivron--barquette-250-g"
+        },
+        {
+          "name": "Barquette 500 g",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": true,
+          "price": "12.000",
+          "legacy_cart_id": "zaalouk-aubergine-poivron--barquette-500-g"
+        }
+      ]
+    },
+    {
+      "name": "Taktouka tomate & poivron",
+      "slug": "taktouka-tomate-poivron",
+      "category": "salades",
+      "taste": "Salade cuite",
+      "description": "Poivrons grillés et tomates confites à l’ail, paprika et cumin.",
+      "ingredients": "Poivron, tomate, ail, paprika, cumin, persil, huile d’olive.",
+      "allergens": "—",
+      "is_available": true,
+      "sort_order": 8,
+      "images": [
+        {
+          "image_url": "/images/produits/taktouka-tomate-poivron.jpg",
+          "alt_text": "Taktouka tomate poivron",
+          "sort_order": 1,
+          "is_main": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "Barquette 250 g",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": true,
+          "sort_order": 0,
+          "price_to_confirm": true,
+          "price": "6.500",
+          "legacy_cart_id": "taktouka-tomate-poivron--barquette-250-g"
+        },
+        {
+          "name": "Barquette 500 g",
+          "unit": "piece",
+          "is_available": true,
+          "is_default": false,
+          "sort_order": 1,
+          "price_to_confirm": true,
+          "price": "12.000",
+          "legacy_cart_id": "taktouka-tomate-poivron--barquette-500-g"
+        }
+      ]
+    }
+  ],
+  "legacy_demo_products": [
+    {
+      "name": "Pastilla Royale au Poulet et Amandes",
+      "slug": "pastilla-royale-poulet-amandes",
+      "category_type": "snacks",
+      "taste": "Salé, sucré, croustillant, parfumé",
+      "allergens": "Fruits à coque (amandes), gluten, œufs",
+      "ingredients": "Poulet fermier, oignons confits, amandes, cannelle de Ceylan, safran pur, œufs frais, beurre clarified, feuilles de werqa.",
+      "variants": [
+        {
+          "name": "Individuelle (Portion)",
+          "price": "18.500",
+          "unit": "personne"
+        },
+        {
+          "name": "Moyenne (4 personnes)",
+          "price": "68.000",
+          "unit": "personne"
+        },
+        {
+          "name": "Grande réception (8-10 personnes)",
+          "price": "135.000",
+          "unit": "personne"
+        }
+      ],
+      "image": "https://images.unsplash.com/photo-1541518763669-27fef04b14ea?auto=format&fit=crop&w=800&q=80",
+      "description": "Feuilles croustillantes dorées, effiloché de poulet fermier mijoté à la cannelle et safran, lit d'amandes grillées concassées, saupoudrée de sucre glace et cannelle."
+    },
+    {
+      "name": "Tajine d'Agneau aux Pruneaux et Amandes Grillées",
+      "slug": "tajine-agneau-pruneaux-amandes",
+      "category_type": "plat",
+      "taste": "Doux, sucré-salé, épicé",
+      "allergens": "Sésame, fruits à coque (amandes)",
+      "ingredients": "Agneau, pruneaux d'Agen, oignons doux, miel pur, cannelle, gingembre frais, safran, amandes mondées.",
+      "variants": [
+        {
+          "name": "Portion individuelle",
+          "price": "32.000",
+          "unit": "personne"
+        },
+        {
+          "name": "Plat convivial (4 personnes)",
+          "price": "120.000",
+          "unit": "personne"
+        }
+      ],
+      "image": "https://images.unsplash.com/photo-1541518763669-27fef04b14ea?auto=format&fit=crop&w=800&q=80",
+      "description": "Souris d'agneau fondante compotée plusieurs heures, réduction de miel et graines de sésame torréfiées."
+    },
+    {
+      "name": "Coffret Cornes de Gazelle Authentiques",
+      "slug": "coffret-cornes-de-gazelle",
+      "category_type": "dessert",
+      "taste": "Sucré, fleur d'oranger, amande",
+      "allergens": "Amandes, gluten",
+      "ingredients": "Amandes nobles, eau de fleur d'oranger, gomme arabique, beurre pur, farine fine.",
+      "variants": [
+        {
+          "name": "Boîte de 12 pièces",
+          "price": "28.000",
+          "unit": "piece"
+        },
+        {
+          "name": "Plateau de 24 pièces",
+          "price": "54.000",
+          "unit": "piece"
+        },
+        {
+          "name": "Au kilogramme",
+          "price": "75.000",
+          "unit": "kilo"
+        }
+      ],
+      "image": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=800&q=80",
+      "description": "Finesse absolue de la pâte, cœur riche en pâte d'amande pure distillée à l'eau de fleur d'oranger de Fès."
+    }
+  ]
+}

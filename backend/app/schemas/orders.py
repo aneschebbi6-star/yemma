@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -18,20 +19,65 @@ class OrderItemRequest(BaseModel):
     quantity: int = Field(..., ge=1, le=100)
 
 
-class OrderCreateRequest(BaseModel):
+class Point(BaseModel):
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False, strict=True)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False, strict=True)
+
+
+class DeliveryInput(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def reject_geo_fee(cls, data):
+        # Legacy clients send an ignored fee. GPS checkout only accepts expectations.
+        if isinstance(data, dict) and data.get("point") is not None and "delivery_fee" in data:
+            raise ValueError("Le tarif de livraison est calculé par le serveur.")
+        return data
+
+
+class OrderPreviewRequest(DeliveryInput):
+    point: Point | None = None
+    fulfillment_method: Literal["delivery", "pickup"] | None = None
+    items: list[OrderItemRequest] = Field(min_length=1)
+    delivery_zone_id: int | None = None
+
+
+class OrderPreviewResponse(BaseModel):
+    subtotal: Decimal
+    delivery_fee: Decimal
+    total: Decimal
+    earliest_date: date
+
+
+class OrderCreateRequest(DeliveryInput):
+    point: Point | None = None
+    delivery_instructions: str | None = Field(None, max_length=300)
+    expected_total: Decimal | None = Field(None, ge=0)
+    expected_fee: Decimal | None = Field(None, ge=0)
     # Coordonnées client
     customer_name: str = Field(..., min_length=2, max_length=200)
     customer_phone: str = Field(..., min_length=8, max_length=30)
     customer_email: str | None = Field(default=None)
 
     # Livraison
+    fulfillment_method: Literal["delivery", "pickup"] | None = None
     delivery_zone_id: int | None = None
     delivery_address: str | None = Field(default=None, max_length=500)
 
     # Commande
     items: list[OrderItemRequest] = Field(..., min_length=1)
-    desired_date: datetime | None = None
+    desired_date: datetime | date | None = None
     notes: str | None = Field(default=None, max_length=1000)
+    idempotency_key: str | None = Field(default=None, max_length=64)
+
+    @field_validator("desired_date", mode="before")
+    @classmethod
+    def parse_calendar_date(cls, value):
+        if isinstance(value, str) and len(value) == 10:
+            try:
+                return date.fromisoformat(value)
+            except ValueError as exc:
+                raise ValueError("Choisissez une date de livraison valide.") from exc
+        return value
 
     @field_validator("customer_phone")
     @classmethod

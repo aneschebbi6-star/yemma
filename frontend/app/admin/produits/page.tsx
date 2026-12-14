@@ -1,43 +1,41 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { adminFetch } from '@/lib/admin-api';
+
+import AdminDialog from '@/components/AdminDialog';
+
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
   CircleAlert,
-  ExternalLink,
   Image as ImageIcon,
-  LayoutDashboard,
   LoaderCircle,
-  LogOut,
   Package,
   Plus,
   Search,
-  ShoppingBag,
-  ShieldCheck,
   Sparkles,
   Trash2,
   UtensilsCrossed,
   Upload,
   X,
 } from 'lucide-react';
-import YemmaLogo from '@/components/YemmaLogo';
 import { AdminProduct, AdminProductVariant, ProductUnit } from '@/types';
 import { API_ORIGIN } from '@/lib/api';
 
 type VariantDraft = {
   id?: number;
   name: string;
+  filling?: string | null;
   price: string;
   unit: string;
   is_available: boolean;
   is_default: boolean;
   sort_order: number;
   stock_quantity: string;
+  initialStockQuantity?: string;
   track_stock: boolean;
 };
 
@@ -67,10 +65,11 @@ type ProductDraft = {
   images: ImageDraft[];
 };
 
-const productsEndpoint = `${API_ORIGIN}/api/products`;
+const productsEndpoint = `/api/products`;
 const categoryOptions = [
   { value: 'snacks', label: 'Snacks' },
   { value: 'plat', label: 'Plats' },
+  { value: 'salades', label: 'Salades' },
   { value: 'dessert', label: 'Desserts' },
   { value: 'packs', label: 'Packs' },
 ];
@@ -118,13 +117,13 @@ function emptyDraft(): ProductDraft {
   };
 }
 
-async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${token}`);
+
   if (init.body) headers.set('Content-Type', 'application/json');
   let response: Response;
   try {
-    response = await fetch(`${productsEndpoint}${path}`, { ...init, headers });
+    response = await adminFetch(`${productsEndpoint}${path}`, { ...init, headers });
   } catch {
     throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.');
   }
@@ -151,14 +150,14 @@ function mediaUrl(value: string) {
   return value.startsWith('/media/') ? `${API_ORIGIN}${value}` : value;
 }
 
-async function uploadProductImages(files: File[], token: string): Promise<string[]> {
+async function uploadProductImages(files: File[]): Promise<string[]> {
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file));
   let response: Response;
   try {
-    response = await fetch(`${productsEndpoint}/images`, {
+    response = await adminFetch(`${productsEndpoint}/images`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+
       body: formData,
     });
   } catch {
@@ -183,7 +182,7 @@ function draftFromProduct(product: AdminProduct): ProductDraft {
     name: product.name,
     slug: product.slug,
     description: product.description || '',
-    category: product.category || 'plat',
+    category: product.category === 'plats' ? 'plat' : product.category || 'plat',
     taste: product.taste || '',
     ingredients: product.ingredients || '',
     allergens: product.allergens || '',
@@ -196,17 +195,19 @@ function draftFromProduct(product: AdminProduct): ProductDraft {
     variants: product.variants.map((variant: AdminProductVariant) => ({
       id: variant.id,
       name: variant.name,
+      filling: variant.filling,
       price: variant.price.toString(),
       unit: variant.unit,
       is_available: variant.is_available,
       is_default: variant.is_default,
       sort_order: variant.sort_order,
       stock_quantity: variant.stock_quantity.toString(),
+      initialStockQuantity: variant.stock_quantity.toString(),
       track_stock: variant.track_stock,
     })),
     images: product.images.map((image) => ({
       id: image.id,
-      image_url: mediaUrl(image.image_url || ''),
+      image_url: image.image_url || '',
       alt_text: image.alt_text || '',
       sort_order: image.sort_order || 0,
       is_main: image.is_main || false,
@@ -214,17 +215,15 @@ function draftFromProduct(product: AdminProduct): ProductDraft {
   };
 }
 
-function formatPrice(value: number | undefined) {
+function formatPrice(value: string | undefined) {
   return `${Number(value || 0).toFixed(3)} TND`;
 }
 
 function categoryLabel(value: string | null | undefined) {
-  return categoryOptions.find((option) => option.value === value)?.label || value || 'Non classé';
+  return categoryOptions.find((option) => option.value === (value === 'plats' ? 'plat' : value))?.label || value || 'Non classé';
 }
 
 export default function AdminProductsPage() {
-  const router = useRouter();
-  const [token, setToken] = useState('');
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [draft, setDraft] = useState<ProductDraft>(emptyDraft);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -240,26 +239,19 @@ export default function AdminProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('name-asc');
-  const dialogRef = useRef<HTMLDivElement>(null);
 
-  const refreshProducts = useCallback(async (authToken: string) => {
-    const data = await request<AdminProduct[]>('', authToken);
+  const refreshProducts = useCallback(async () => {
+    const data = await request<AdminProduct[]>('');
     setProducts(data);
   }, []);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('yemma_admin_token');
-    if (!storedToken) {
-      router.replace('/admin/connexion');
-      return;
-    }
-    setToken(storedToken);
-    refreshProducts(storedToken)
+    refreshProducts()
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Impossible de charger les produits.'),
       )
       .finally(() => setLoading(false));
-  }, [refreshProducts, router]);
+  }, [refreshProducts]);
 
   const visibleProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('fr');
@@ -270,7 +262,7 @@ export default function AdminProductsPage() {
           [product.name, product.taste, categoryLabel(product.category)]
             .filter(Boolean)
             .some((value) => value?.toLocaleLowerCase('fr').includes(normalizedQuery));
-        const matchesCategory = categoryFilter === 'all' || product.category === categoryFilter;
+        const matchesCategory = categoryFilter === 'all' || (product.category === 'plats' ? 'plat' : product.category) === categoryFilter;
         const matchesStatus =
           statusFilter === 'all' ||
           (statusFilter === 'active'
@@ -294,34 +286,6 @@ export default function AdminProductsPage() {
         return a.name.localeCompare(b.name, 'fr') * (sortBy === 'name-desc' ? -1 : 1);
       });
   }, [products, query, categoryFilter, statusFilter, sortBy]);
-
-  useEffect(() => {
-    if (!formOpen) return;
-    const previousFocus = document.activeElement;
-    const dialog = dialogRef.current;
-    dialog?.focus();
-    const keepFocusInDialog = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !dialog) return;
-      const focusable = dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', keepFocusInDialog);
-    return () => {
-      document.removeEventListener('keydown', keepFocusInDialog);
-      if (previousFocus instanceof HTMLElement) previousFocus.focus();
-    };
-  }, [formOpen]);
 
   const updateDraft = <K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -357,7 +321,7 @@ export default function AdminProductsPage() {
     setError('');
     setImageUploadNotice('');
     try {
-      const uploadedUrls = await uploadProductImages(files, token);
+      const uploadedUrls = await uploadProductImages(files);
       setDraft((current) => ({
         ...current,
         images: [
@@ -407,7 +371,7 @@ export default function AdminProductsPage() {
     setNotice('');
     setEditLoading(true);
     try {
-      const product = await request<AdminProduct>(`/${id}`, token);
+      const product = await request<AdminProduct>(`/${id}`);
       setDraft(draftFromProduct(product));
       setEditingId(product.id);
       setFormOpen(true);
@@ -446,11 +410,11 @@ export default function AdminProductsPage() {
       preorder_delay_days: draft.preorder_delay_days ? Number(draft.preorder_delay_days) : null,
       discount_percent: Number(draft.discount_percent),
       video_url: draft.video_url.trim() || null,
-      variants: draft.variants.map((variant, index) => ({
+      variants: draft.variants.map(({ stock_quantity, initialStockQuantity, filling, ...variant }, index) => ({
         ...variant,
         name: variant.name.trim(),
         price: Number(variant.price),
-        stock_quantity: Number(variant.stock_quantity),
+        stock_quantity: stock_quantity === initialStockQuantity ? undefined : Number(stock_quantity),
         sort_order: index,
       })),
       images: draft.images.map((image, index) => ({
@@ -462,14 +426,14 @@ export default function AdminProductsPage() {
     };
 
     try {
-      await request<AdminProduct>(editingId ? `/${editingId}` : '', token, {
+      await request<AdminProduct>(editingId ? `/${editingId}` : '', {
         method: editingId ? 'PUT' : 'POST',
         body: JSON.stringify(payload),
       });
       setNotice(editingId ? 'Produit modifié avec succès.' : 'Produit ajouté avec succès.');
       resetForm();
       try {
-        await refreshProducts(token);
+        await refreshProducts();
       } catch (reason) {
         setError(
           reason instanceof Error
@@ -491,7 +455,7 @@ export default function AdminProductsPage() {
     setError('');
     setNotice('');
     try {
-      await request<void>(`/${product.id}`, token, { method: 'DELETE' });
+      await request<void>(`/${product.id}`, { method: 'DELETE' });
       setProducts((current) => current.filter((item) => item.id !== product.id));
       setNotice(`« ${product.name} » a été supprimé.`);
     } catch (reason) {
@@ -518,11 +482,6 @@ export default function AdminProductsPage() {
     return next;
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('yemma_admin_token');
-    router.push('/admin/connexion');
-  };
-
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#FAF7F2] text-[#123328]">
@@ -538,99 +497,7 @@ export default function AdminProductsPage() {
   const discountedCount = products.filter((product) => Number(product.discount_percent) > 0).length;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#232524]">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col bg-[#123328] px-5 py-6 text-white md:flex">
-        <Link href="/" className="flex justify-center px-2" aria-label="Retour au site YEMMA">
-          <YemmaLogo className="h-[112px] w-auto" variant="light" />
-        </Link>
-
-        <div className="mt-12 px-3 text-[10px] font-semibold uppercase tracking-[0.19em] text-white/40">
-          Espace de travail
-        </div>
-        <nav className="mt-3 space-y-1" aria-label="Navigation principale">
-          <Link
-            href="/admin/dashboard"
-            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-white/65 transition hover:bg-white/5 hover:text-white"
-          >
-            <LayoutDashboard className="h-[18px] w-[18px]" />
-            Vue d’ensemble
-          </Link>
-          <Link
-            href="/admin/produits"
-            aria-current="page"
-            className="flex items-center gap-3 rounded-xl bg-[#C2934B] px-3 py-3 text-sm font-semibold text-[#123328] shadow-sm"
-          >
-            <Package className="h-[18px] w-[18px]" />
-            Produits
-            <span className="ml-auto rounded-full bg-[#123328]/10 px-2 py-0.5 text-xs">
-              {products.length}
-            </span>
-          </Link>
-          <Link
-            href="/admin/commandes"
-            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-white/65 transition hover:bg-white/5 hover:text-white"
-          >
-            <ShoppingBag className="h-[18px] w-[18px]" />
-            Commandes
-          </Link>
-        </nav>
-
-        <div className="mt-auto rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#C2934B]">
-            <ShieldCheck className="h-4 w-4" />
-            Espace sécurisé
-          </div>
-          <p className="mt-2 text-xs leading-5 text-white/50">
-            Votre catalogue est synchronisé avec le menu YEMMA.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="mt-4 flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-white/60 transition hover:bg-white/5 hover:text-white"
-        >
-          <LogOut className="h-[18px] w-[18px]" />
-          Déconnexion
-        </button>
-      </aside>
-
-      <div className="md:pl-[248px]">
-        <header className="sticky top-0 z-20 border-b border-[#EDE5D5] bg-white/90 backdrop-blur-md">
-          <div className="mx-auto flex h-[68px] max-w-[1500px] items-center justify-between px-4 sm:px-7 lg:px-10">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/admin/dashboard"
-                aria-label="Tableau de bord"
-                className="flex items-center md:hidden"
-              >
-                <YemmaLogo className="h-12 w-auto" variant="original" />
-              </Link>
-              <div>
-                <p className="text-[11px] font-medium text-[#879289]">YEMMA / CATALOGUE</p>
-                <p className="text-sm font-semibold text-[#123328]">Gestion des produits</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Link
-                href="/"
-                target="_blank"
-                className="hidden items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#68756b] transition hover:bg-[#f2f5ef] hover:text-[#123328] sm:flex"
-              >
-                Voir le site <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-              <div className="hidden h-8 w-px bg-[#EDE5D5] sm:block" />
-              <div className="flex items-center gap-2.5">
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-[#FAF7F2] text-xs font-bold text-[#123328]">
-                  YA
-                </span>
-                <span className="hidden text-xs font-semibold text-[#123328] sm:block">
-                  Administration
-                </span>
-              </div>
-            </div>
-          </div>
-        </header>
-
+    <div className="text-[#232524]">
         <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
           <section className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div>
@@ -703,7 +570,7 @@ export default function AdminProductsPage() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-[#EDE5D5] bg-white shadow-[0_12px_35px_-30px_rgba(30,48,36,.35)]">
+          <section className="admin-catalog-results overflow-hidden rounded-2xl border border-[#EDE5D5] bg-white shadow-[0_12px_35px_-30px_rgba(30,48,36,.35)]">
             <div className="space-y-4 border-b border-[#EDE5D5] p-4 sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <label className="relative min-w-0 flex-1">
@@ -779,9 +646,37 @@ export default function AdminProductsPage() {
 
             {visibleProducts.length ? (
               <>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[980px] text-left">
-                    <thead className="bg-[#FAF7F2] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#929c93]">
+                <ul className="admin-catalog-list divide-y divide-[#EDE5D5]" aria-label="Produits">
+                  {visibleProducts.map((product) => {
+                    const variant = product.variants.find((item) => item.is_default) || product.variants[0];
+                    const price = Number(product.discount_percent || 0) > 0
+                      ? variant?.discounted_price ?? variant?.price
+                      : variant?.price;
+                    const status = !product.is_active ? 'Masqué' : product.is_available ? 'En ligne' : 'Indisponible';
+
+                    return (
+                      <li key={product.id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold text-[#123328]">{product.name}</p>
+                          <p className="mt-1 text-sm text-[#536057]">{categoryLabel(product.category)}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                            <span className="font-semibold text-[#123328]">{formatPrice(price)}</span>
+                            <span className="rounded-full bg-[#F5EFE2] px-2 py-0.5 text-xs font-medium text-[#4a564c]">{status}</span>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button type="button" onClick={() => void editProduct(product.id)} className="min-h-11 rounded-lg border border-[#ddd2bc] px-3 text-sm font-semibold text-[#123328] hover:bg-[#FAF7F2] focus-visible:ring-2 focus-visible:ring-[#C2934B]">Modifier</button>
+                          <button type="button" onClick={() => void deleteProduct(product)} aria-label={`Supprimer ${product.name}`} className="grid size-11 place-items-center rounded-lg text-[#903c32] hover:bg-[#FAF7F2] focus-visible:ring-2 focus-visible:ring-[#C2934B]">
+                            <Trash2 aria-hidden="true" className="size-4" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="admin-catalog-table">
+                  <table className="w-full text-left">
+                    <thead className="bg-[#FAF7F2] text-xs font-semibold uppercase tracking-[0.08em] text-[#536057]">
                       <tr>
                         <th scope="col" className="px-5 py-3.5">Produit</th>
                         <th scope="col" className="px-4 py-3.5">Catégorie / goût</th>
@@ -827,13 +722,13 @@ export default function AdminProductsPage() {
                                   <p className="max-w-[230px] truncate text-sm font-semibold text-[#123328]">
                                     {product.name}
                                   </p>
-                                  <p className="mt-1 truncate text-[11px] text-[#929b93]">{product.slug}</p>
+                                  <p className="mt-1 truncate text-xs text-[#536057]">{product.slug}</p>
                                 </div>
                               </div>
                             </td>
                             <td className="px-4 py-4">
                               <p className="text-xs font-medium text-[#48564b]">{categoryLabel(product.category)}</p>
-                              <p className="mt-1 text-[11px] text-[#929b93]">{product.taste || 'Goût non renseigné'}</p>
+                              <p className="mt-1 text-xs text-[#536057]">{product.taste || 'Goût non renseigné'}</p>
                             </td>
                             <td className="px-4 py-4">
                               <p className="text-xs font-semibold text-[#123328]">
@@ -842,7 +737,7 @@ export default function AdminProductsPage() {
                                   : formatPrice(defaultVariant?.price)}
                               </p>
                               {discounted && (
-                                <p className="mt-1 text-[10px] text-[#a2aaa3] line-through">
+                                <p className="mt-1 text-xs text-[#536057] line-through">
                                   {formatPrice(defaultVariant?.price)}
                                 </p>
                               )}
@@ -881,7 +776,7 @@ export default function AdminProductsPage() {
                                 <button
                                   type="button"
                                   onClick={() => void editProduct(product.id)}
-                                  className="rounded-lg border border-[#EDE5D5] px-3 py-2 text-[11px] font-semibold text-[#123328] transition hover:border-[#C2934B] hover:bg-[#FAF7F2] focus:outline-none focus:ring-2 focus:ring-[#C2934B]/20"
+                                  className="rounded-lg border border-[#EDE5D5] px-3 py-2 text-xs font-semibold text-[#123328] transition hover:border-[#C2934B] hover:bg-[#FAF7F2] focus:outline-none focus:ring-2 focus:ring-[#C2934B]/20"
                                 >
                                   Modifier
                                 </button>
@@ -947,7 +842,6 @@ export default function AdminProductsPage() {
             YEMMA · L’authenticité marocaine, préparée avec soin.
           </p>
         </main>
-      </div>
 
       {editLoading && (
         <div className="fixed inset-0 z-40 grid place-items-center bg-[#123328]/35 backdrop-blur-sm" role="status">
@@ -959,23 +853,9 @@ export default function AdminProductsPage() {
       )}
 
       {formOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#123328]/45 backdrop-blur-[2px]"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving && !uploadingImages) resetForm();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !saving && !uploadingImages) resetForm();
-          }}
-          tabIndex={-1}
-        >
+        <AdminDialog labelledBy="product-form-title" onClose={resetForm} busy={saving || uploadingImages} className="admin-form-dialog backdrop:backdrop-blur-[2px]">
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="product-form-title"
-            ref={dialogRef}
-            tabIndex={-1}
-            className="ml-auto flex h-full w-full max-w-[760px] flex-col overflow-hidden bg-[#FAF7F2] shadow-2xl"
+            className="flex max-h-full min-h-0 w-full max-w-[760px] flex-col overflow-hidden rounded-2xl bg-[#FAF7F2] shadow-2xl"
           >
             <div className="flex items-start justify-between border-b border-[#EDE5D5] bg-white px-5 py-4 sm:px-8">
               <div>
@@ -1183,7 +1063,7 @@ export default function AdminProductsPage() {
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <label className="text-[10px] font-semibold text-[#778278]">
-                            Nom *
+                            {variant.filling ? `Nom (${variant.filling}) *` : 'Nom *'}
                             <input required value={variant.name} onChange={(event) => setVariant(index, { name: event.target.value })} className="mt-1 w-full rounded-lg border border-[#EDE5D5] bg-white px-3 py-2.5 text-xs font-normal outline-none focus:border-[#C2934B]" placeholder="Ex. Portion individuelle" />
                           </label>
                           <label className="text-[10px] font-semibold text-[#778278]">
@@ -1227,7 +1107,7 @@ export default function AdminProductsPage() {
                 </section>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-[#EDE5D5] bg-white px-5 py-4 sm:px-8">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EDE5D5] bg-white px-5 py-4 sm:px-8">
                 <button type="button" onClick={resetForm} disabled={saving || uploadingImages} className="rounded-lg px-4 py-2.5 text-xs font-semibold text-[#6f7a70] hover:bg-[#FAF7F2] disabled:opacity-50">
                   Annuler
                 </button>
@@ -1237,7 +1117,7 @@ export default function AdminProductsPage() {
               </div>
             </form>
           </div>
-        </div>
+        </AdminDialog>
       )}
     </div>
   );

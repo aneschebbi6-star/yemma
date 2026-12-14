@@ -164,7 +164,7 @@ export default function NotreHistoirePage() {
               <div className="relative aspect-[5/4] overflow-hidden rounded-t-full bg-yemma-green md:aspect-[4/5]">
                 <Image
                   src="/images/histoire/transmission-cuisine.jpg"
-                  alt="Mains d’une mère et de sa fille pliant ensemble la pâte dorée du msemen sur une table en bois d’olivier, entourées de bols d’épices et d’amandes."
+                  alt="Table marocaine garnie de tajines, couscous, pain et accompagnements."
                   fill
                   priority
                   sizes="(min-width: 1152px) 460px, (min-width: 768px) 44vw, (min-width: 560px) 448px, 90vw"

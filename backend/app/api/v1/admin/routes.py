@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import secrets
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import func, select, update
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, selectinload
 
-from app.core.deps import get_current_admin
-from app.core.security import create_access_token, verify_password
+from app.core.config import get_settings
+from app.core.deps import CSRF_COOKIE, SESSION_COOKIE, csrf_token, get_current_admin, require_admin_csrf, require_admin_origin, session_digest
+from app.core import rate_limit
+from starlette.concurrency import run_in_threadpool
+from app.core.security import hash_password, verify_password
 from app.db.session import get_db
 from app.models import (
     AdminUser,
@@ -33,6 +38,7 @@ from app.models import (
 from app.schemas.admin import (
     CategoryCreate,
     CategoryUpdate,
+    ContactRequestUpdate,
     DashboardStats,
     AdminOrderUpdate,
     LoginRequest,
@@ -40,19 +46,50 @@ from app.schemas.admin import (
     ProductCreate,
     ProductUpdate,
     ProductVariantCreate,
+    QuoteRequestUpdate,
     SettingUpdate,
-    TokenResponse,
 )
-from app.schemas.orders import OrderCreateRequest
-from app.services.order import OrderService
+from app.models.models import DeliverySettings
+from app.services import delivery
+from app.schemas.orders import OrderCreateRequest, Point
+from app.models.models import AdminSession, DeletedOrderKey
+from app.services.order import OrderReplayError, OrderService
 from app.services.pricing import PricingError, PricingService
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 RESTOCK_STATUSES = {"cancelled", "refused"}
+ALLOWED_ORDER_TRANSITIONS: dict[str, set[str]] = {
+    "pending": {"pending", "confirmed", "preparing", "ready", "delivering", "delivered", "cancelled", "refused"},
+    "confirmed": {"confirmed", "preparing", "ready", "delivering", "delivered", "cancelled", "refused"},
+    "preparing": {"preparing", "ready", "delivering", "delivered", "cancelled"},
+    "ready": {"ready", "delivering", "delivered", "cancelled"},
+    "delivering": {"delivering", "delivered", "cancelled"},
+    "delivered": {"delivered"},
+    "cancelled": {"cancelled", "confirmed"},
+    "refused": {"refused"},
+}
 
 
 def _order_reserves_stock(order_status: str) -> bool:
     return order_status not in RESTOCK_STATUSES
+
+
+def _validate_status_transition(current_status: str, new_status: str) -> None:
+    if new_status != current_status and new_status not in ALLOWED_ORDER_TRANSITIONS.get(
+        current_status, set()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Transition de statut non autorisée ({current_status} → {new_status}).",
+        )
+
+
+def _check_order_version(order: Order, expected_version: int | None) -> None:
+    if expected_version is not None and expected_version != order.version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cette commande a été modifiée par un autre administrateur. Rechargez la liste avant d’enregistrer.",
+        )
 
 
 async def _adjust_order_stock(
@@ -63,10 +100,19 @@ async def _adjust_order_stock(
 ) -> None:
     quantities: Counter[int] = Counter()
     for item in items:
-        is_order_item = isinstance(item, OrderItem)
-        variant_id = item.variant_id if is_order_item else item["variant"].id
-        if variant_id is not None:
-            quantities[variant_id] += item.quantity if is_order_item else item["quantity"]
+        if isinstance(item, OrderItem):
+            if item.variant_id is None:
+                continue
+            if restore:
+                if item.reserved_stock_quantity > 0:
+                    quantities[item.variant_id] += item.reserved_stock_quantity
+            else:
+                if item.reserved_stock_quantity == 0:
+                    quantities[item.variant_id] += item.quantity
+        else:
+            variant_id = item["variant"].id
+            if variant_id is not None:
+                quantities[variant_id] += item["quantity"]
 
     if not quantities:
         return
@@ -77,15 +123,16 @@ async def _adjust_order_stock(
         .with_for_update()
     )
     variants = {variant.id: variant for variant in result.scalars().all()}
+    reserved_variants: set[int] = set()
+
     for variant_id, quantity in quantities.items():
         variant = variants.get(variant_id)
-        if variant is None or not variant.track_stock:
+        if variant is None:
+            continue
+        if not restore and not variant.track_stock:
             continue
 
-        statement = update(ProductVariant).where(
-            ProductVariant.id == variant_id,
-            ProductVariant.track_stock.is_(True),
-        )
+        statement = update(ProductVariant).where(ProductVariant.id == variant_id)
         if restore:
             statement = statement.values(
                 stock_quantity=ProductVariant.stock_quantity + quantity
@@ -94,20 +141,31 @@ async def _adjust_order_stock(
             statement = (
                 statement.where(
                     ProductVariant.is_available.is_(True),
+                    ProductVariant.track_stock.is_(True),
                     ProductVariant.stock_quantity >= quantity,
                 )
                 .values(stock_quantity=ProductVariant.stock_quantity - quantity)
             )
-        result = await db.execute(statement)
-        if not restore and result.rowcount != 1:
+        update_result = await db.execute(statement)
+        if not restore and update_result.rowcount != 1:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Stock insuffisant pour la variante « {variant.name} ».",
             )
+        reserved_variants.add(variant_id)
+
+    for item in items:
+        if isinstance(item, OrderItem):
+            if item.variant_id in reserved_variants:
+                item.reserved_stock_quantity = 0 if restore else item.quantity
+        else:
+            item["reserved_stock_quantity"] = (
+                0 if restore else (item["quantity"] if item["variant"].id in reserved_variants else 0)
+            )
 
 
 async def _load_admin_order(
-    db: AsyncSession, order_id: int, *, lock: bool = False
+    db: AsyncSession, order_id: int, *, lock: bool = False, history_only: bool = False
 ) -> Order:
     statement = (
         select(Order)
@@ -118,6 +176,8 @@ async def _load_admin_order(
             selectinload(Order.delivery_zone),
         )
     )
+    if history_only:
+        statement = statement.options(defer(Order.idempotency_fingerprint))
     if lock:
         statement = statement.with_for_update()
     result = await db.execute(statement)
@@ -128,9 +188,17 @@ async def _load_admin_order(
 
 
 def _admin_order_payload(order: Order) -> dict:
+    customer_name = order.customer_name or (order.customer.name if order.customer else None)
+    customer_phone = order.customer_phone or (order.customer.phone if order.customer else None)
+    customer_email = (
+        order.customer_email
+        if order.customer_name is not None
+        else (order.customer.email if order.customer else None)
+    )
     return {
         "id": order.id,
         "order_number": order.order_number,
+        "version": order.version,
         "status": order.status,
         "payment_status": order.payment_status,
         "subtotal": float(order.subtotal),
@@ -138,14 +206,19 @@ def _admin_order_payload(order: Order) -> dict:
         "total": float(order.total),
         "delivery_zone_id": order.delivery_zone_id,
         "delivery_address": order.delivery_address,
+        "delivery_latitude": order.delivery_latitude,
+        "delivery_longitude": order.delivery_longitude,
+        "delivery_distance_km": order.delivery_distance_km,
+        "delivery_instructions": order.delivery_instructions,
+        "fulfillment_method": order.fulfillment_method,
         "zone_name": order.delivery_zone.name if order.delivery_zone else None,
         "customer": {
-            "id": order.customer.id,
-            "name": order.customer.name,
-            "phone": order.customer.phone,
-            "email": order.customer.email,
+            "id": order.customer.id if order.customer else 0,
+            "name": customer_name,
+            "phone": customer_phone,
+            "email": customer_email,
         }
-        if order.customer
+        if (customer_name or order.customer)
         else None,
         "items": [
             {
@@ -171,17 +244,53 @@ def _admin_order_payload(order: Order) -> dict:
 
 # --- AUTH ---
 
-@router.post("/auth/login", response_model=TokenResponse)
-async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    res = await db.execute(select(AdminUser).where(AdminUser.email == payload.email.strip().lower()))
-    admin = res.scalar_one_or_none()
-    if not admin or not verify_password(payload.password, admin.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Identifiants incorrects.")
-    if not admin.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Compte inactif.")
+DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
 
-    token = create_access_token(data={"sub": str(admin.id), "email": admin.email})
-    return {"access_token": token, "token_type": "bearer"}
+
+@router.post("/auth/login")
+async def login(payload: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    require_admin_origin(request)
+    email = payload.email.strip().lower()
+    rate_limit.reject_limited(rate_limit.limiter.retry_after("admin-account", email, 12))
+    admin = await db.scalar(select(AdminUser).where(AdminUser.email == email))
+    valid = await run_in_threadpool(
+        verify_password, payload.password, admin.password_hash if admin else DUMMY_PASSWORD_HASH,
+    )
+    if not valid or not admin or not admin.is_active:
+        rate_limit.enforce_limit("admin-account", email, 12, 900)
+        raise HTTPException(401, "Identifiants incorrects.")
+
+    settings = get_settings()
+    lifetime = timedelta(minutes=settings.access_token_expire_minutes)
+    now = datetime.now(UTC)
+    await db.execute(delete(AdminSession).where(AdminSession.expires_at <= now))
+    previous = request.cookies.get(SESSION_COOKIE)
+    if previous:
+        await db.execute(delete(AdminSession).where(AdminSession.digest == session_digest(previous)))
+    token = secrets.token_urlsafe(32)
+    db.add(AdminSession(digest=session_digest(token), admin_id=admin.id, expires_at=now + lifetime))
+    await db.commit()
+    cookie = dict(max_age=int(lifetime.total_seconds()), secure=settings.is_production, samesite="lax")
+    response.delete_cookie(SESSION_COOKIE, path="/api", secure=settings.is_production, httponly=True)
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, path="/", **cookie)
+    response.set_cookie(CSRF_COOKIE, csrf_token(token), path="/", **cookie)
+    return {"authenticated": True}
+
+
+@router.post("/auth/logout", status_code=204)
+async def logout(request: Request, db: AsyncSession = Depends(get_db)):
+    require_admin_origin(request)
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        require_admin_csrf(request, token)
+        await db.execute(delete(AdminSession).where(AdminSession.digest == session_digest(token)))
+        await db.commit()
+    response = Response(status_code=204)
+    secure = get_settings().is_production
+    response.delete_cookie(SESSION_COOKIE, path="/api", secure=secure, httponly=True, samesite="lax")
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=secure, httponly=True, samesite="lax")
+    response.delete_cookie(CSRF_COOKIE, path="/", secure=secure, samesite="lax")
+    return response
 
 
 @router.get("/auth/me")
@@ -245,6 +354,7 @@ async def admin_list_products(
                     "id": v.id,
                     "public_id": v.public_id,
                     "name": v.name,
+                    "filling": v.filling,
                     "price": float(v.price),
                     "unit": v.unit,
                     "is_available": v.is_available,
@@ -371,7 +481,10 @@ async def admin_list_orders(
 ):
     stmt = (
         select(Order)
-        .options(selectinload(Order.items), selectinload(Order.customer), selectinload(Order.delivery_zone))
+        .options(defer(Order.idempotency_fingerprint),
+            selectinload(Order.items),
+            selectinload(Order.customer),
+            selectinload(Order.delivery_zone),)
         .order_by(Order.created_at.desc())
     )
     if status_filter:
@@ -388,7 +501,7 @@ async def admin_get_order(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    return _admin_order_payload(await _load_admin_order(db, order_id))
+    return _admin_order_payload(await _load_admin_order(db, order_id, history_only=True))
 
 
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
@@ -411,16 +524,21 @@ async def admin_create_order(
         items=payload.items,
         desired_date=payload.desired_date,
         notes=payload.notes,
+        idempotency_key=payload.idempotency_key,
     )
     try:
-        order = await OrderService(db).create_order(create_payload)
-        order = await _load_admin_order(db, order.id)
-        if not _order_reserves_stock(payload.status):
-            await _adjust_order_stock(db, order.items, restore=True)
-        order.status = payload.status
-        order.payment_status = payload.payment_status
-        order.internal_notes = payload.internal_notes
+        order = await OrderService(db).create_order(
+            create_payload,
+            reserve_stock=_order_reserves_stock(payload.status),
+            channel="admin",
+            order_status=payload.status,
+            payment_status=payload.payment_status,
+            internal_notes=payload.internal_notes,
+        )
         await db.commit()
+    except OrderReplayError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except PricingError as exc:
         await db.rollback()
         raise HTTPException(
@@ -441,14 +559,27 @@ async def admin_replace_order(
     db: AsyncSession = Depends(get_db),
 ):
     order = await _load_admin_order(db, order_id, lock=True)
-    old_customer = order.customer
-    contact_changed = bool(
-        old_customer
-        and (
-            old_customer.name != payload.customer_name
-            or old_customer.phone != payload.customer_phone
-            or old_customer.email != payload.customer_email
-        )
+    _check_order_version(order, payload.version)
+    if order.delivery_latitude is not None and (
+        payload.delivery_zone_id is not None or payload.delivery_address != order.delivery_address
+    ):
+        raise HTTPException(400, "Une livraison GPS conserve son adresse et son tarif initial.")
+    _validate_status_transition(order.status, payload.status)
+
+    current_name = order.customer_name or (order.customer.name if order.customer else "")
+    current_phone = order.customer_phone or (order.customer.phone if order.customer else "")
+    current_email = (
+        order.customer_email
+        if order.customer_name is not None
+        else (order.customer.email if order.customer else None)
+    )
+    normalized_name = payload.customer_name.strip()
+    normalized_phone = payload.customer_phone.strip()
+    normalized_email = payload.customer_email.strip() if payload.customer_email else None
+    contact_changed = (
+        current_name != normalized_name
+        or current_phone != normalized_phone
+        or current_email != normalized_email
     )
 
     requested_items = payload.items
@@ -502,16 +633,18 @@ async def admin_replace_order(
                         product_id=product.id,
                         variant_id=variant.id,
                         product_name=product.name,
-                        variant_name=variant.name,
+                        variant_name=variant.display_name,
                         unit=variant.unit,
                         quantity=item_data["quantity"],
+                        reserved_stock_quantity=item_data.get("reserved_stock_quantity", 0),
                         unit_price=item_data["unit_price"],
                         line_total=item_data["line_total"],
                     )
                 )
             order.subtotal = calculation["subtotal"]
-            order.delivery_fee = calculation["delivery_fee"]
-            order.total = calculation["total"]
+            if order.delivery_latitude is None:
+                order.delivery_fee = calculation["delivery_fee"]
+            order.total = order.subtotal + order.delivery_fee
         else:
             if order.status != payload.status:
                 status_changed_to_terminal = (
@@ -551,17 +684,22 @@ async def admin_replace_order(
                 order.total = order.subtotal + order.delivery_fee
 
         if contact_changed:
-            customer = Customer(
-                name=payload.customer_name,
-                phone=payload.customer_phone,
-                email=payload.customer_email,
-            )
-            db.add(customer)
-            await db.flush()
-            order.customer = customer
-        elif old_customer:
-            order.customer_id = old_customer.id
+            order.customer_name = normalized_name
+            order.customer_phone = normalized_phone
+            order.customer_email = normalized_email
+            if current_phone != normalized_phone:
+                order.customer = await OrderService(db)._get_or_create_customer(
+                    name=normalized_name,
+                    phone=normalized_phone,
+                    email=normalized_email,
+                )
+        elif order.customer_name is None:
+            order.customer_name = current_name
+            order.customer_phone = current_phone
+            order.customer_email = current_email
 
+        if order.fulfillment_method == "pickup" and payload.delivery_zone_id is not None:
+            order.fulfillment_method = "delivery"
         order.delivery_zone_id = payload.delivery_zone_id
         order.delivery_address = payload.delivery_address
         order.desired_date = payload.desired_date
@@ -569,6 +707,7 @@ async def admin_replace_order(
         order.internal_notes = payload.internal_notes
         order.status = payload.status
         order.payment_status = payload.payment_status
+        order.version += 1
         await db.commit()
     except PricingError as exc:
         await db.rollback()
@@ -596,6 +735,9 @@ async def admin_update_order_status(
     db: AsyncSession = Depends(get_db),
 ):
     order = await _load_admin_order(db, order_id, lock=True)
+    _check_order_version(order, payload.version)
+    _validate_status_transition(order.status, payload.status)
+
     if _order_reserves_stock(order.status) and not _order_reserves_stock(payload.status):
         await _adjust_order_stock(db, order.items, restore=True)
     elif not _order_reserves_stock(order.status) and _order_reserves_stock(payload.status):
@@ -603,9 +745,14 @@ async def admin_update_order_status(
     order.status = payload.status
     if payload.internal_notes is not None:
         order.internal_notes = payload.internal_notes
+    order.version += 1
 
     await db.commit()
-    return {"message": "Statut de commande mis à jour", "status": order.status}
+    return {
+        "message": "Statut de commande mis à jour",
+        "status": order.status,
+        "version": order.version,
+    }
 
 
 @router.delete("/orders/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -625,6 +772,8 @@ async def admin_delete_order(
 
     if _order_reserves_stock(order.status):
         await _adjust_order_stock(db, order.items, restore=True)
+    if order.idempotency_key:
+        db.add(DeletedOrderKey(key=order.idempotency_key))
     await db.delete(order)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -644,7 +793,32 @@ async def admin_list_quotes(
 @router.patch("/quote-requests/{quote_id}")
 async def admin_update_quote_status(
     quote_id: int,
-    status_val: str,
+    status_val: str | None = None,
+    payload: QuoteRequestUpdate | None = None,
+    admin: AdminUser = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    next_status = payload.status if payload is not None else status_val
+    if next_status is None or next_status not in {s.value for s in QuoteStatus}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Statut de devis invalide.",
+        )
+
+    res = await db.execute(select(QuoteRequest).where(QuoteRequest.id == quote_id))
+    quote = res.scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Demande de devis introuvable.")
+    quote.status = next_status
+    if payload is not None and payload.internal_notes is not None:
+        quote.internal_notes = payload.internal_notes
+    await db.commit()
+    return {"message": "Demande mise à jour", "status": quote.status}
+
+
+@router.delete("/quote-requests/{quote_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_delete_quote(
+    quote_id: int,
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -652,12 +826,75 @@ async def admin_update_quote_status(
     quote = res.scalar_one_or_none()
     if not quote:
         raise HTTPException(status_code=404, detail="Demande de devis introuvable.")
-    quote.status = status_val
+    await db.delete(quote)
     await db.commit()
-    return {"message": "Demande mise à jour", "status": quote.status}
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- MESSAGES DE CONTACT ---
+
+@router.get("/contact-requests")
+async def admin_list_contacts(
+    admin: AdminUser = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(select(ContactRequest).order_by(ContactRequest.created_at.desc()))
+    return res.scalars().all()
+
+
+@router.patch("/contact-requests/{contact_id}")
+async def admin_update_contact_status(
+    contact_id: int,
+    payload: ContactRequestUpdate,
+    admin: AdminUser = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(select(ContactRequest).where(ContactRequest.id == contact_id))
+    contact = res.scalar_one_or_none()
+    if not contact:
+        raise HTTPException(status_code=404, detail="Message de contact introuvable.")
+    contact.status = payload.status
+    await db.commit()
+    return {"message": "Message mis à jour", "status": contact.status}
+
+
+@router.delete("/contact-requests/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_delete_contact(
+    contact_id: int,
+    admin: AdminUser = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(select(ContactRequest).where(ContactRequest.id == contact_id))
+    contact = res.scalar_one_or_none()
+    if not contact:
+        raise HTTPException(status_code=404, detail="Message de contact introuvable.")
+    await db.delete(contact)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --- PARAMETRES & ZONES ---
+
+@router.get("/delivery/settings")
+async def get_delivery_settings(admin: AdminUser = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    return await delivery.settings(db) or delivery.Settings()
+
+
+@router.put("/delivery/settings")
+async def save_delivery_settings(payload: delivery.Settings, admin: AdminUser = Depends(get_current_admin),
+                                 db: AsyncSession = Depends(get_db)):
+    await db.merge(DeliverySettings(id=1, config=payload.model_dump(mode="json")))
+    await db.commit()
+    return payload
+
+
+@router.post("/delivery/simulate")
+async def simulate_delivery(point: Point, config: delivery.Settings, admin: AdminUser = Depends(get_current_admin)):
+    try:
+        return delivery.quote(point, config)
+    except PricingError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
 
 @router.get("/delivery-zones")
 async def admin_list_delivery_zones(
