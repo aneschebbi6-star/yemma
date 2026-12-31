@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.admin.routes import router as admin_router
+from app.api.v1.admin.accounting import router as accounting_router
 from app.api.products import router as product_admin_router
 from app.api.v1.public.catalog import router as catalog_router
 from app.api.v1.public.orders import router as public_orders_router
@@ -61,7 +62,7 @@ app.add_middleware(
     allow_origins=settings.allowed_origins_list,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "X-Yemma-CSRF"],
+    allow_headers=["Content-Type", "X-Yemma-CSRF", "Idempotency-Key"],
     expose_headers=["Retry-After"],
 )
 
@@ -95,6 +96,7 @@ async def serve_media_file(filename: str, db: AsyncSession = Depends(get_db)):
 app.include_router(catalog_router, prefix="/api/v1")
 app.include_router(public_orders_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
+app.include_router(accounting_router, prefix="/api/v1")
 app.include_router(product_admin_router)
 
 

@@ -1,7 +1,11 @@
 'use client';
 
+import { serviceDeadline } from '@/lib/admin-dashboard';
 import { mapsLink } from '@/lib/delivery';
 import { adminFetch } from '@/lib/admin-api';
+import { accountingGet, formatDay, methods, movementLabels, type Access } from '@/lib/accounting';
+import { Editor, type EditorConfig } from '../comptabilite/ui';
+import Link from 'next/link';
 
 import { beginOrderAttempt, finishOrderAttempt, OrderAttemptError, readOrderAttempt, sendOrderAttempt, type OrderAttempt } from '@/lib/order-attempt';
 import AdminDialog from '@/components/AdminDialog';
@@ -53,6 +57,10 @@ type AdminOrder = {
   version: number;
   status: OrderStatus;
   payment_status: PaymentStatus;
+  finance_sale_id?: number | null;
+  finance_payment?: string | null;
+  finance_refund_due?: string | null;
+  finance_remaining?: string | null;
   subtotal: number;
   delivery_fee: number;
   total: number;
@@ -161,12 +169,12 @@ function localDateTime(value: string | null) {
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('fr-TN', {
     dateStyle: 'medium',
-    timeStyle: 'short',
+    timeStyle: 'short', timeZone: 'Africa/Tunis',
   }).format(new Date(value));
 }
 
 function formatMoney(value: number) {
-  return `${Number(value).toFixed(3)} TND`;
+  return value.toLocaleString('fr-TN', {minimumFractionDigits: 3, maximumFractionDigits: 3}) + ' TND';
 }
 
 function orderStatusLabel(value: string) {
@@ -176,24 +184,52 @@ function orderStatusLabel(value: string) {
 const inputClass =
   'mt-1 h-11 w-full rounded-xl border border-[#EDE5D5] bg-white px-3 text-sm text-[#232524] outline-none focus:border-[#C2934B] focus:ring-4 focus:ring-[#C2934B]/10';
 
+const paymentState = (order: AdminOrder) => order.finance_payment ?? order.payment_status;
+const nextOrderStatus: Partial<Record<OrderStatus, OrderStatus>> = {
+  pending: 'confirmed', confirmed: 'preparing', preparing: 'ready', ready: 'delivering', delivering: 'delivered',
+};
+const paymentLabels: Record<string, string> = { unpaid: 'À payer', paid: 'Payée', partial: 'Partiellement payée', refunded: 'Remboursée', history: 'À rapprocher' };
+const deadline = (order: AdminOrder) => !['delivered', 'cancelled', 'refused'].includes(order.status)
+  && serviceDeadline(order.desired_date);
+function matchesQuick(order: AdminOrder, filter: string) {
+  if (filter === 'Urgentes') return Boolean(deadline(order));
+  if (filter === 'Acomptes reçus') return paymentState(order) === 'partial';
+  if (filter === 'À encaisser') return ['partial', 'unpaid'].includes(paymentState(order)) && !['refused','cancelled'].includes(order.status);
+  return true;
+}
+type OrderFinance = { finance: { movements: { id: number; kind: string; method: keyof typeof methods; amount: string; effective_on: string; reference: string | null }[] } | null };
+
 export default function AdminOrdersPage() {
   const refreshAdminCounts = useRefreshAdminCounts();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingStatus, setUpdatingStatus] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
+  const [quickFilter, setQuickFilter] = useState('Toutes');
+  const [paymentFilter, setPaymentFilter] = useState('all');
+  const [paymentEditor, setPaymentEditor] = useState<EditorConfig | null>(null);
+  const [history, setHistory] = useState<{ reference: string; data?: OrderFinance; error?: string } | null>(null);
+  const paymentAttempts = useRef(new Map<string, string>());
   const [statusFilter, setStatusFilter] = useState('all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<AdminOrder | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<AdminOrder | null>(null);
+  const [financeAccess, setFinanceAccess] = useState<Access | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [itemsMappedOnOpen, setItemsMappedOnOpen] = useState(false);
   const [draft, setDraft] = useState<OrderDraft>(emptyDraft);
   const submitting = useRef(false);
   const [pendingCreate, setPendingCreate] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void accountingGet<Access>('/access', controller.signal).then(setFinanceAccess).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     try {
@@ -260,9 +296,9 @@ export default function AdminOrdersPage() {
         .filter(Boolean)
         .join(' ')
         .toLocaleLowerCase('fr');
-      return matchesStatus && (!normalizedQuery || searchable.includes(normalizedQuery));
-    });
-  }, [orders, query, statusFilter]);
+      return matchesQuick(order, quickFilter) && matchesStatus && (paymentFilter === 'all' || paymentState(order) === paymentFilter) && (!normalizedQuery || searchable.includes(normalizedQuery));
+    }).sort((a, b) => Number(Boolean(deadline(b))) - Number(Boolean(deadline(a))) || (deadline(a) && deadline(b) ? Date.parse(a.desired_date!) - Date.parse(b.desired_date!) : 0));
+  }, [orders, query, statusFilter, paymentFilter, quickFilter]);
 
   const availableVariants = useMemo(
     () =>
@@ -400,7 +436,7 @@ export default function AdminOrdersPage() {
 
     setOrders((current) =>
       editing
-        ? current.map((item) => (item.id === savedOrder.id ? savedOrder : item))
+        ? current.map((item) => (item.id === savedOrder.id ? { ...item, ...savedOrder } : item))
         : [savedOrder, ...current.filter((item) => item.id !== savedOrder.id)],
     );
     void refreshAdminCounts();
@@ -434,7 +470,7 @@ export default function AdminOrdersPage() {
   const clearNotice = () => setNotice('');
   return (
     <div className="text-[#232524]">
-        <main className="mx-auto max-w-[1500px] space-y-6 px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
+        <main className="service-screen mx-auto max-w-[1500px] space-y-6 px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
           <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#849285]">Gestion commerciale</p>
@@ -468,6 +504,13 @@ export default function AdminOrdersPage() {
             </div>
           )}
 
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {['Toutes', 'Urgentes', 'À encaisser', 'Acomptes reçus'].map(label =>
+              <button key={label} aria-pressed={quickFilter === label} onClick={() => setQuickFilter(label)}
+                className="rounded-xl border border-yemma-ivory-deeper bg-white p-3 text-left text-sm aria-pressed:border-yemma-green aria-pressed:bg-yemma-green aria-pressed:text-white">
+                {label}<strong className="mt-1 block text-xl tabular-nums">{ordersLoaded ? orders.filter(order => matchesQuick(order, label)).length : '—'}</strong>
+              </button>)}
+          </div>
           <section className="overflow-hidden rounded-2xl border border-[#EDE5D5] bg-white">
             <div className="flex flex-col gap-3 border-b border-[#EDE5D5] p-4 sm:flex-row sm:items-center">
               <label className="relative min-w-0 flex-1">
@@ -483,8 +526,15 @@ export default function AdminOrdersPage() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#879289]" />
               </label>
+              <select value={paymentFilter} onChange={event => setPaymentFilter(event.target.value)} aria-label="Filtrer les paiements" className="h-11 rounded-xl border border-[#EDE5D5] bg-white px-3 text-sm">
+                <option value="all">Tous les paiements</option>{Object.entries(paymentLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
             </div>
 
+            <div className="flex items-center justify-between gap-2 px-4 py-1 text-sm" role="status">
+              {ordersLoaded ? visibleOrders.length + ' commande(s)' : 'Chargement…'}
+              <button className="min-h-11 underline" onClick={() => { setQuery(''); setPaymentFilter('all'); setStatusFilter('all'); setQuickFilter('Toutes'); }}>Réinitialiser</button>
+            </div>
             {loading ? (
               <div role="status" className="flex min-h-52 items-center justify-center gap-3 text-sm text-[#667468]">
                 <LoaderCircle className="h-5 w-5 animate-spin text-[#C2934B]" /> Chargement des commandes…
@@ -492,22 +542,22 @@ export default function AdminOrdersPage() {
             ) : visibleOrders.length ? (
               <div className="divide-y divide-[#EDE5D5]">
                 {visibleOrders.map((order) => (
-                  <article key={order.id} className="p-4 sm:p-5">
+                  <article key={order.id} className={deadline(order) ? "border-l-4 border-amber-600 bg-amber-50/40 p-4 sm:p-5" : "p-4 sm:p-5"}>
+                    {deadline(order) && <p className="mb-2 text-xs font-semibold text-amber-900">{deadline(order)}</p>}
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-sm font-bold text-[#123328]">{order.order_number}</h2>
-                          <span className="rounded-full bg-[#FAF7F2] px-2.5 py-1 text-[10px] font-semibold text-[#536057]">{orderStatusLabel(order.status)}</span>
-                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${order.payment_status === 'paid' ? 'bg-[#edf7ed] text-[#246238]' : order.payment_status === 'refunded' ? 'bg-[#fff4f2] text-[#9b3b32]' : 'bg-[#f2f3f1] text-[#667468]'}`}>
-                            {order.payment_status === 'paid' ? 'Payée' : order.payment_status === 'refunded' ? 'Remboursée' : 'À payer'}
+                          <span className="rounded-full bg-[#FAF7F2] px-2.5 py-1 text-[10px] font-semibold text-[#536057]">Préparation · {orderStatusLabel(order.status)}</span>
+                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${paymentState(order) === 'paid' ? 'bg-[#edf7ed] text-[#246238]' : paymentState(order) === 'refunded' ? 'bg-[#fff4f2] text-[#9b3b32]' : 'bg-[#f2f3f1] text-[#667468]'}`}>
+                            Paiement · {paymentLabels[paymentState(order)]}
                           </span>
                         </div>
                         <p className="mt-1 truncate text-sm text-[#536057]">{order.customer?.name || 'Client'} · {order.customer?.phone || 'Téléphone indisponible'}</p>
-                        {order.fulfillment_method === 'pickup' && <p className="text-xs">Retrait au local</p>}
+                        <p className="mt-1 text-sm">{order.fulfillment_method === 'pickup' ? 'Retrait' : 'Livraison'} · {order.desired_date ? (order.desired_date.length === 10 ? formatDay(order.desired_date) : formatDate(order.desired_date)) : 'Date à confirmer'}</p>
                         {order.delivery_latitude != null && order.delivery_longitude != null && (
                           <details className="mt-2 text-xs leading-6 break-words">
                             <summary className="cursor-pointer font-semibold">Livraison · {formatMoney(order.delivery_fee)} · {Number(order.delivery_distance_km).toFixed(1)} km estimés</summary>
-                            {order.desired_date && <p>Date souhaitée · {new Intl.DateTimeFormat('fr-TN',{dateStyle:'medium',timeZone:'Africa/Tunis'}).format(new Date(order.desired_date))}</p>}
                             <p>{order.delivery_address}</p>
                             <p>{order.delivery_latitude}, {order.delivery_longitude}</p>
                             <div className="flex flex-wrap gap-3 underline">
@@ -521,25 +571,78 @@ export default function AdminOrdersPage() {
                       </div>
                       <div className="text-sm lg:w-36 lg:text-right">
                         <p className="font-bold text-[#123328]">{formatMoney(order.total)}</p>
+                        {order.finance_refund_due && /[1-9]/.test(order.finance_refund_due) && <p className="text-sm font-semibold text-yemma-terracotta-dark">À rembourser · {order.finance_refund_due} TND</p>}
+                        {order.finance_remaining != null && <p className="text-xs font-medium text-[#775217]">Reste {formatMoney(Number(order.finance_remaining))}</p>}
                         <p className="mt-1 text-xs text-[#89948a]">{order.items.length} article{order.items.length === 1 ? '' : 's'}</p>
                       </div>
                       <div className="flex flex-wrap gap-2 lg:justify-end">
+                        {financeAccess?.role && financeAccess.role !== 'accountant' && !financeAccess.paused && (order.finance_remaining == null || /[1-9]/.test(order.finance_remaining)) && ['partial','unpaid'].includes(paymentState(order)) && !['cancelled','refused'].includes(order.status) && <button type="button"
+                          className="rounded-xl bg-[#123B2C] px-3 py-2 text-xs font-semibold text-white" onClick={() => setPaymentEditor({
+                            title: 'Encaisser la commande ' + order.order_number, path: '/orders/' + order.id + '/payments',
+                            balance: order.finance_remaining ?? undefined,
+                            note: 'Confirmez le montant reçu. Pour un acompte, saisissez uniquement la somme versée.',
+                            fields: [
+                              {name:'effective_on',label:'Date du paiement',type:'date',initial:financeAccess.today},
+                              {name:'amount',label:'Montant (TND)',type:'money',initial:order.finance_remaining ?? order.total.toFixed(3)},
+                              {name:'method',label:'Mode de paiement',type:'select',options:methods},
+                              {name:'reference',label:'Référence (requise hors espèces)',optional:true},
+                            ],
+                            payload: ({effective_on,...payment}) => ({effective_on,payments:[payment]}),
+                          })}>Encaisser</button>}
                         <button
                           type="button"
                           onClick={() => setInvoiceOrder(order)}
-                          aria-label={`Créer une facture pour ${order.order_number}`}
+                          aria-label={`Ouvrir la facture pour ${order.order_number}`}
                           className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EDE5D5] px-3 text-xs font-semibold text-[#123328] hover:border-[#C2934B]"
                         >
                           <FileText className="h-3.5 w-3.5" /> Facture
                         </button>
+                        {nextOrderStatus[order.status] && <button type="button" disabled={updatingStatus !== null}
+                          className="rounded-xl border border-[#EDE5D5] px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                          onClick={async () => {
+                            const status = order.status === 'ready' && order.fulfillment_method === 'pickup' ? 'delivered' : nextOrderStatus[order.status];
+                            setUpdatingStatus(order.id);
+                            setError('');
+                            try {
+                              await request('/api/v1/admin/orders/' + order.id, {
+                                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ status, version: order.version }),
+                              });
+                              await refreshOrders();
+                              setNotice('Statut de la commande mis à jour.');
+                            } catch (error) {
+                              setError(error instanceof Error ? error.message : String(error));
+                            } finally {
+                              setUpdatingStatus(null);
+                            }
+                          }}>Passer à {orderStatuses.find(item => item.value === (order.status === 'ready' && order.fulfillment_method === 'pickup' ? 'delivered' : nextOrderStatus[order.status]))?.label.toLowerCase()}</button>}
+                        <details className="rounded-xl border border-[#EDE5D5] bg-white px-3 py-2">
+                          <summary className="cursor-pointer text-xs font-semibold">Plus d’actions</summary>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                        {financeAccess?.enabled && financeAccess.role && (
+                          <Link href={`/admin/comptabilite?order=${order.id}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EDE5D5] px-3 text-xs font-semibold text-[#123328] hover:border-[#C2934B]">
+                            <FileText className="h-3.5 w-3.5" /> Voir dans Comptabilité
+                          </Link>
+                        )}
+                        {financeAccess?.role && <button type="button" className="rounded-xl border border-[#EDE5D5] px-3 py-2 text-xs" onClick={async () => {
+                          setHistory({ reference: order.order_number });
+                          try {
+                            const data = await accountingGet<OrderFinance>('/orders/' + order.id);
+                            setHistory(current => current?.reference === order.order_number ? { ...current, data } : current);
+                          } catch (error) {
+                            setHistory(current => current?.reference === order.order_number ? { ...current, error: String(error) } : current);
+                          }
+                        }}>Voir les paiements</button>}
                         <button type="button" onClick={() => openEdit(order)} aria-label={`Modifier ${order.order_number}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EDE5D5] px-3 text-xs font-semibold text-[#123328] hover:border-[#C2934B]">
-                          <Pencil className="h-3.5 w-3.5" /> Gérer
+                          <Pencil className="h-3.5 w-3.5" /> Modifier la commande
                         </button>
-                        {order.payment_status === 'unpaid' && ['pending', 'cancelled', 'refused'].includes(order.status) && (
+                        {!order.finance_sale_id && order.payment_status === 'unpaid' && ['pending', 'cancelled', 'refused'].includes(order.status) && (
                           <button type="button" onClick={() => void handleDelete(order)} aria-label={`Supprimer ${order.order_number}`} className="grid h-10 w-10 place-items-center rounded-xl border border-[#f1d8d4] text-[#a1453c] hover:bg-[#fff4f2]">
                             <Trash2 className="h-4 w-4" />
                           </button>
                         )}
+                          </div>
+                        </details>
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-[#F2EEE6] pt-3 text-xs text-[#667468]">
@@ -603,13 +706,13 @@ export default function AdminOrdersPage() {
                     {orderStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
                   </select>
                 </label>
-                <label className="text-xs font-semibold text-[#536057] sm:col-span-2">Paiement
+                {financeAccess?.enabled === false && <label className="text-xs font-semibold text-[#536057] sm:col-span-2">Paiement
                   <select value={draft.payment_status} onChange={(event) => setField('payment_status', event.target.value as PaymentStatus)} className={inputClass}>
                     <option value="unpaid">À payer</option>
                     <option value="paid">Payée</option>
                     <option value="refunded">Remboursée</option>
                   </select>
-                </label>
+                </label>}
               </section>
 
               <section className="space-y-3">
@@ -654,6 +757,21 @@ export default function AdminOrdersPage() {
           </form>
         </AdminDialog>
       )}
+      {paymentEditor && <Editor config={paymentEditor} attempts={paymentAttempts.current} close={() => setPaymentEditor(null)} saved={() => {
+        setPaymentEditor(null);
+        setNotice('Paiement enregistré dans le journal.');
+        void refreshOrders().catch(() => setError('Actualisation des commandes impossible.'));
+      }} />}
+      {history && <AdminDialog className="overflow-y-auto p-4" labelledBy="order-finance-history" onClose={() => setHistory(null)}>
+        <div className="m-auto w-full max-w-lg space-y-3 rounded-2xl bg-white p-6">
+          <h2 id="order-finance-history" className="text-lg font-semibold">Paiements · {history.reference}</h2>
+          {history.error ? <p role="alert">{history.error}</p> : !history.data ? <p>Chargement…</p> :
+            history.data.finance?.movements.length ? <ul className="max-h-72 space-y-2 overflow-auto">{history.data.finance.movements.map(item =>
+              <li key={item.id} className="rounded-lg bg-stone-50 p-3 text-sm">{formatDay(item.effective_on)} · {movementLabels[item.kind] ?? item.kind} · {methods[item.method]} · {formatMoney(Number(item.amount))}{item.reference && ' · ' + item.reference}</li>
+            )}</ul> : <p>Aucun mouvement enregistré.</p>}
+          <button type="button" className="rounded-xl border px-4 py-2" onClick={() => setHistory(null)}>Fermer</button>
+        </div>
+      </AdminDialog>}
       {invoiceOrder && (
         <InvoiceModal
           order={invoiceOrder}

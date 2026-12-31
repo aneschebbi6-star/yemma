@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { LayoutDashboard, MessageSquare, Package, ShoppingBag, Truck } from 'lucide-react';
+import { LayoutDashboard, MessageSquare, Package, ShoppingBag, Truck, Wallet } from 'lucide-react';
 
 export const ADMIN_NAV_ITEMS = [
   { page: 'dashboard', label: "Vue d’ensemble", shortLabel: 'Accueil', Icon: LayoutDashboard },
-  { page: 'produits', label: 'Produits', shortLabel: 'Produits', Icon: Package },
   { page: 'commandes', label: 'Commandes', shortLabel: 'Commandes', Icon: ShoppingBag },
+  { page: 'comptabilite', label: 'Comptabilité', shortLabel: 'Comptabilité', Icon: Wallet },
+  { page: 'produits', label: 'Produits', shortLabel: 'Produits', Icon: Package },
   { page: 'demandes', label: 'Devis & Messages', shortLabel: 'Demandes', Icon: MessageSquare },
   { page: 'livraison', label: 'Livraison', shortLabel: 'Livraison', Icon: Truck },
 ] as const;

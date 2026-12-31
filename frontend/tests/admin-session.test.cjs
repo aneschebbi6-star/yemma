@@ -18,6 +18,7 @@ const destination = load('lib/admin-destination.ts');
 
 test('private return paths retain filters and external or login URLs fall back', () => {
   assert.equal(destination.adminDestination('/admin/commandes?statut=pending'), '/admin/commandes?statut=pending');
+  assert.equal(destination.adminDestination('/admin/comptabilite?order=42'), '/admin/comptabilite?order=42');
   for (const url of [null, 'https://external.test', '//external.test', '/admin/connexion', '/admin/../public', '/admin/commandes\\external']) {
     assert.equal(destination.adminDestination(url), '/admin/dashboard');
   }

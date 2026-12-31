@@ -2,15 +2,17 @@
 
 import { adminDestination } from '@/lib/admin-destination';
 import { adminFetch } from '@/lib/admin-api';
+import YemmaLogo from '@/components/YemmaLogo';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Mail, ArrowRight, ArrowLeft, LoaderCircle, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LoaderCircle, Lock, Mail } from 'lucide-react';
 import Link from 'next/link';
 
 export default function AdminLoginPage() {
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showForgotNote, setShowForgotNote] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -37,15 +39,21 @@ export default function AdminLoginPage() {
       });
 
       if (res.ok) {
-        try { localStorage.removeItem('yemma_admin_token'); } catch { /* Legacy token cleanup is best effort. */ }
+        try {
+          localStorage.removeItem('yemma_admin_token');
+        } catch {
+          /* Legacy token cleanup is best effort. */
+        }
         window.location.replace(adminDestination(new URLSearchParams(window.location.search).get('next')));
       } else if (res.status === 401) {
         setErrorMsg('Identifiants administrateur incorrects.');
       } else if (res.status === 429) {
         const seconds = Number(res.headers.get('Retry-After'));
-        setErrorMsg(seconds > 0
-          ? `Trop de tentatives. Réessayez dans ${Math.ceil(seconds / 60)} min.`
-          : 'Trop de tentatives. Réessayez dans quelques instants.');
+        setErrorMsg(
+          seconds > 0
+            ? `Trop de tentatives. Réessayez dans ${Math.ceil(seconds / 60)} min.`
+            : 'Trop de tentatives. Réessayez dans quelques instants.',
+        );
       } else if (res.status === 403) {
         setErrorMsg('La vérification de sécurité de la connexion a échoué.');
       } else if (res.status === 422) {
@@ -62,104 +70,215 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-b from-yemma-green-dark via-yemma-green to-yemma-green-dark px-4 py-6 relative">
-      {/* Moroccan subtle pattern */}
-      <div className="absolute inset-0 bg-moroccan-pattern-dark opacity-15 pointer-events-none" />
+    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-[44fr_56fr] bg-[#FAF7F2]">
+      {/* Panneau gauche — Identité Maison Yemma */}
+      <section
+        aria-label="Présentation Maison Yemma"
+        className="relative hidden lg:flex flex-col items-center justify-between overflow-hidden bg-[#123328] px-10 py-10 text-white"
+      >
+        {/* Motif géométrique discret */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.09]"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <pattern id="yemma-stars" width="72" height="72" patternUnits="userSpaceOnUse">
+              <path
+                d="M36 10 L42 26 L58 20 L48 34 L62 44 L44 46 L46 62 L36 50 L26 62 L28 46 L10 44 L24 34 L14 20 L30 26 Z"
+                fill="none"
+                stroke="#C2934B"
+                strokeWidth="1"
+              />
+              <rect
+                x="33"
+                y="65"
+                width="6"
+                height="6"
+                transform="rotate(45 36 68)"
+                fill="none"
+                stroke="#C2934B"
+                strokeWidth="0.9"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#yemma-stars)" />
+        </svg>
 
-      <div className="relative max-w-md w-full bg-white rounded-3xl shadow-luxury-hover p-5 sm:p-10 border border-yemma-gold/40 space-y-6">
-        {/* Official Logo Header */}
-        <div className="text-center space-y-2">
-          <div className="bg-[#FAF7EF] p-4 rounded-2xl border border-yemma-gold/30 shadow-sm inline-block">
-            <img
-              src="/images/logo/logo-main.png"
-              alt="YEMMA Logo"
-              className="h-20 w-auto object-contain mx-auto"
+        {/* En-tête localisation */}
+        <div className="relative z-10 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.28em] text-[#C2934B]/85">
+          <span aria-hidden="true" className="h-px w-8 bg-[#C2934B]/50" />
+          <span>Tunis · Tunisie</span>
+          <span aria-hidden="true" className="h-px w-8 bg-[#C2934B]/50" />
+        </div>
+
+        {/* Arche ivoire centrale avec logo officiel */}
+        <div className="relative z-10 my-auto w-full max-w-[330px] py-6">
+          <div className="relative overflow-hidden rounded-t-[165px] rounded-b-2xl border-2 border-[#C2934B]/80 bg-[#FAF7F2] px-7 pb-10 pt-14 shadow-2xl">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-1.5 rounded-t-[158px] rounded-b-xl border border-[#C2934B]/30"
             />
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-2.5 w-2.5 rotate-45 bg-[#C2934B]"
+            />
+            <YemmaLogo variant="original" className="relative z-10 mx-auto h-auto w-full max-w-[235px]" />
           </div>
-          <h1 className="text-2xl font-bold text-yemma-green pt-2">
-            Console d’Administration
-          </h1>
-          <p className="text-xs text-yemma-dark/60 font-light">
-            Gestion sécurisée du menu, des commandes et des demandes de devis.
+        </div>
+
+        {/* Slogan bas */}
+        <div className="relative z-10 max-w-sm space-y-2.5 pb-2 text-center">
+          <h2 className="font-serif text-[2rem] font-medium leading-[1.15] tracking-tight text-white">
+            Le goût du Maroc,
+            <span className="block">à Tunis.</span>
+          </h2>
+          <p className="text-sm font-light text-white/75">
+            Une cuisine marocaine authentique, à partager.
           </p>
         </div>
+      </section>
 
-        <div role="status" className={sessionMessage ? 'rounded-xl bg-[#FAF7EF] p-3 text-sm text-yemma-dark' : 'sr-only'}>
-          {sessionMessage}
-        </div>
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="admin-email" className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-              Identifiant (E-mail)
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-yemma-dark/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="admin-email"
-                name="username"
-                autoComplete="username"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-base sm:text-sm"
-                placeholder="vous@exemple.tn"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="admin-password" className="block text-xs font-bold uppercase tracking-wider text-yemma-dark">
-              Mot de passe
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-yemma-dark/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="admin-password"
-                name="password"
-                autoComplete="current-password"
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-14 py-3 rounded-xl border border-yemma-ivory-dark focus:border-yemma-gold focus:ring-2 focus:ring-yemma-gold/20 focus:outline-none text-base sm:text-sm"
-                placeholder="••••••••"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-yemma-dark/70 hover:text-yemma-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-yemma-green"
-                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div role="alert" className={errorMsg ? 'break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700' : 'sr-only'}>
-          {errorMsg}
-        </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            aria-busy={loading}
-            className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-yemma-gold-light via-yemma-gold to-yemma-gold-dark text-yemma-dark font-bold text-xs uppercase tracking-widest shadow-luxury-gold hover:scale-102 active:scale-98 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yemma-green"
-          >
-            <span>{loading ? 'Connexion en cours…' : 'Se connecter'}</span>
-            {loading ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <ArrowRight aria-hidden="true" className="size-4" />}
-          </button>
-        </form>
-
-        <div className="pt-2 text-center">
+      {/* Panneau droit — Formulaire de connexion */}
+      <section className="flex min-h-screen flex-col justify-between bg-[#FAF7F2] px-6 py-8 sm:px-12 lg:px-16">
+        {/* En-tête mobile */}
+        <div className="flex items-center justify-between lg:justify-end">
+          <Link href="/" className="lg:hidden" aria-label="YEMMA — Accueil">
+            <YemmaLogo variant="original" className="h-12 w-auto" />
+          </Link>
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm text-yemma-dark/75 hover:text-yemma-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-yemma-green"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#5A635C] transition hover:text-[#123328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2934B]"
           >
-            <ArrowLeft aria-hidden="true" className="size-4" /> Retourner au site public
+            <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Retour au site</span>
           </Link>
         </div>
-      </div>
+
+        {/* Formulaire centré */}
+        <div className="mx-auto my-auto w-full max-w-[390px] py-10">
+          <div className="mb-8">
+            <h1 className="font-serif text-4xl font-medium tracking-tight text-[#123328] sm:text-[42px]">
+              Connexion
+            </h1>
+            <p className="mt-2 text-sm text-[#667068]">
+              Connectez-vous à votre compte Yemma.
+            </p>
+          </div>
+
+          <div
+            role="status"
+            className={
+              sessionMessage
+                ? 'mb-5 rounded-xl border border-[#C2934B]/40 bg-white px-4 py-3 text-xs font-medium text-[#123328]'
+                : 'sr-only'
+            }
+          >
+            {sessionMessage}
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-5">
+            <div className="space-y-1.5">
+              <label htmlFor="admin-email" className="block text-xs font-semibold text-[#1F2421]">
+                Adresse e-mail
+              </label>
+              <div className="relative">
+                <Mail
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C948E]"
+                />
+                <input
+                  id="admin-email"
+                  name="username"
+                  autoComplete="username"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12 w-full rounded-xl border border-[#E2DCD0] bg-white pl-10 pr-4 text-sm text-[#1F2421] placeholder:text-[#9CA39E] focus:border-[#123328] focus:outline-none focus:ring-2 focus:ring-[#123328]/15"
+                  placeholder="nom@exemple.fr"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="admin-password" className="block text-xs font-semibold text-[#1F2421]">
+                  Mot de passe
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotNote((prev) => !prev)}
+                  className="text-xs font-medium text-[#123328] underline underline-offset-4 hover:text-[#B84A27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2934B]"
+                >
+                  Mot de passe oublié ?
+                </button>
+              </div>
+              <div className="relative">
+                <Lock
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C948E]"
+                />
+                <input
+                  id="admin-password"
+                  name="password"
+                  autoComplete="current-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12 w-full rounded-xl border border-[#E2DCD0] bg-white pl-10 pr-12 text-sm text-[#1F2421] placeholder:text-[#9CA39E] focus:border-[#123328] focus:outline-none focus:ring-2 focus:ring-[#123328]/15"
+                  placeholder="Saisissez votre mot de passe"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#667068] hover:text-[#123328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2934B]"
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {showForgotNote && (
+                <p className="rounded-lg border border-[#E2DCD0] bg-white px-3 py-2 text-xs text-[#5A635C]">
+                  Pour réinitialiser votre accès administrateur, contactez la direction ou
+                  l’administrateur système.
+                </p>
+              )}
+            </div>
+
+            <div
+              role="alert"
+              className={
+                errorMsg
+                  ? 'break-words rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700'
+                  : 'sr-only'
+              }
+            >
+              {errorMsg}
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              aria-busy={loading}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#123328] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#194435] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2934B] focus-visible:ring-offset-2"
+            >
+              <span>{loading ? 'Connexion en cours…' : 'Se connecter'}</span>
+              {loading ? (
+                <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+              ) : (
+                <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              )}
+            </button>
+          </form>
+        </div>
+
+        {/* Pied de page */}
+        <footer className="text-center text-xs text-[#7B837C]">
+          © 2026 Yemma
+        </footer>
+      </section>
     </main>
   );
 }

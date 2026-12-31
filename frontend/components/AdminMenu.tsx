@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ExternalLink, LoaderCircle, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { Bell, ExternalLink, LoaderCircle, LogOut, Menu, PanelLeftClose, Search, ShieldCheck, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode,
@@ -16,6 +16,30 @@ const RefreshCountsContext = createContext<() => Promise<void>>(async () => {});
 
 export function useRefreshAdminCounts() {
   return useContext(RefreshCountsContext);
+}
+
+function OrderSearch() {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        event.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
+
+  return (
+    <form action="/admin/commandes" role="search" className="flex min-h-11 w-full max-w-sm items-center gap-2 rounded-xl border border-[#E5E6DF] bg-[#FAFBF9] px-3 text-[#536057] focus-within:ring-2 focus-within:ring-yemma-gold">
+      <Search aria-hidden size={16} className="shrink-0" />
+      <input ref={input} name="order" type="search" required aria-label="Rechercher une commande par numéro ou par client"
+        placeholder="Rechercher…" className="min-w-0 flex-1 bg-transparent py-2 text-xs outline-none placeholder:text-[#68736C] sm:text-sm" />
+      <kbd className="hidden rounded border bg-white px-1.5 py-1 font-sans text-[11px] md:block">Ctrl K</kbd>
+    </form>
+  );
 }
 
 export function AdminMenuProvider({ children }: { children: ReactNode }) {
@@ -190,9 +214,9 @@ export function AdminMenuProvider({ children }: { children: ReactNode }) {
 
   const sidebar = (
     <>
-      <button type="button" onClick={logout} disabled={logoutPending} aria-busy={logoutPending} aria-label="Se déconnecter et revenir à l’accueil Yemma" className="flex w-full justify-center rounded-xl p-2 focus-visible:ring-2 focus-visible:ring-[#C2934B]">
+      <Link href="/admin/dashboard" onClick={() => { if (compact) changeMenu(false); }} aria-label="Accueil Yemma" className="flex justify-center rounded-xl p-2 focus-visible:ring-2">
         <YemmaLogo className="h-20 w-auto" variant="light" />
-      </button>
+      </Link>
       <AdminNavigation current={current.page} counts={counts} />
       <div className="mt-auto pt-6">
         <button type="button" onClick={logout} disabled={logoutPending} aria-busy={logoutPending} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-white/80 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#C2934B]">
@@ -272,7 +296,7 @@ export function AdminMenuProvider({ children }: { children: ReactNode }) {
         )}
         <div className="admin-workspace min-w-0">
           <header className="sticky top-0 z-20 border-b border-[#EDE5D5] bg-white/95 backdrop-blur-md">
-            <div className="admin-toolbar mx-auto flex min-h-[68px] max-w-[1500px] items-center gap-3 px-4 sm:px-7 lg:px-10">
+            <div className="admin-toolbar mx-auto flex min-h-14 max-w-[1500px] items-center gap-1 px-4 sm:gap-3 sm:px-7 lg:px-10">
               <button
                 ref={toggle}
                 type="button"
@@ -282,12 +306,18 @@ export function AdminMenuProvider({ children }: { children: ReactNode }) {
                 onClick={() => changeMenu(!open)}
                 className="grid size-11 shrink-0 place-items-center rounded-xl text-[#123328] hover:bg-[#FAF7F2] focus-visible:ring-2 focus-visible:ring-[#C2934B]"
               >
-                {open ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
+                {open ? <PanelLeftClose aria-hidden="true" size={21} /> : <Menu aria-hidden="true" size={22} />}
               </button>
               <div className="min-w-0 flex-1 leading-tight">
-                <p className="text-xs font-medium text-[#536057]">Administration Yemma</p>
-                <p className="mt-1 text-sm font-semibold text-[#123328]">{current.label}</p>
+                {current.page === 'dashboard' ? <OrderSearch /> : <p className="text-xs font-medium text-[#536057]">Administration Yemma</p>}
               </div>
+              {current.page === 'dashboard' && (
+                <Link href="/admin/demandes" aria-label={counts ? `Devis et messages, ${counts.demandes} à traiter` : 'Devis et messages'}
+                  className="relative grid size-11 shrink-0 place-items-center rounded-lg text-yemma-green hover:bg-yemma-ivory focus-visible:ring-2 focus-visible:ring-yemma-gold">
+                  <Bell aria-hidden size={19} />
+                  {Boolean(counts?.demandes) && <span className="absolute right-3 top-2.5 size-2 rounded-full bg-yemma-terracotta ring-2 ring-white" />}
+                </Link>
+              )}
               <Link href="/" target="_blank" rel="noopener noreferrer" aria-label="Voir le site (nouvel onglet)" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2.5 text-sm font-medium text-[#123328] hover:bg-[#FAF7F2] focus-visible:ring-2 focus-visible:ring-[#C2934B]">
                 <span className="hidden sm:inline">Voir le site</span>
                 <ExternalLink aria-hidden="true" size={16} />

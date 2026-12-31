@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, selectinload
@@ -53,6 +53,8 @@ from app.models.models import DeliverySettings
 from app.services import delivery
 from app.schemas.orders import OrderCreateRequest, Point
 from app.models.models import AdminSession, DeletedOrderKey
+from app.models.accounting import Document, Movement, Sale
+from app.services import accounting
 from app.services.order import OrderReplayError, OrderService
 from app.services.pricing import PricingError, PricingService
 
@@ -492,7 +494,31 @@ async def admin_list_orders(
 
     res = await db.execute(stmt)
     orders = res.scalars().all()
-    return [_admin_order_payload(order) for order in orders]
+    config = await accounting.settings(db)
+    links = {}
+    if config and config.cutover and not await accounting.role_for(db, admin.id):
+        links = {order_id: {"finance_sale_id": sale_id} for order_id, sale_id in
+                 (await db.execute(select(Sale.order_id, Sale.id).where(Sale.order_id.is_not(None)))).all()}
+    elif config and config.cutover:
+        paid = select(Movement.sale_id, func.sum(Movement.amount * Movement.direction).label("net")).where(
+            Movement.sale_id.is_not(None)).group_by(Movement.sale_id).subquery()
+        docs = select(Document.sale_id, func.sum(case(
+            (Document.kind == "credit", -Document.total), (Document.replacement.is_(True), Document.total), else_=0,
+        )).label("delta")).where(Document.issued_on.is_not(None)).group_by(Document.sale_id).subquery()
+        rows = await db.execute(select(Sale, func.coalesce(paid.c.net, 0), func.coalesce(docs.c.delta, 0))
+                                .outerjoin(paid, paid.c.sale_id == Sale.id).outerjoin(docs, docs.c.sale_id == Sale.id)
+                                .where(Sale.order_id.is_not(None)))
+        for sale, net, delta in rows:
+            base = sale.total if sale.opening_amount is None else sale.opening_amount
+            due = 0 if sale.cancelled_on else max(0, base + delta)
+            pending = bool(sale.legacy_status and sale.reviewed_on is None)
+            links[sale.order_id] = {
+                "finance_sale_id": sale.id,
+                "finance_remaining": None if pending else accounting.money(max(0, due - net)),
+                "finance_refund_due": None if pending else accounting.money(max(0, net - due)),
+                "finance_payment": "history" if pending else "partial" if 0 < net < due else None,
+            }
+    return [{**_admin_order_payload(order), **links.get(order.id, {"finance_sale_id": None})} for order in orders]
 
 
 @router.get("/orders/{order_id}")
@@ -510,6 +536,9 @@ async def admin_create_order(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    config = await accounting.settings(db, lock=True)
+    if config and config.cutover and payload.payment_status != "unpaid":
+        accounting.conflict("Enregistrez le règlement dans Comptabilité après la création de la commande.")
     if payload.items is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -535,6 +564,9 @@ async def admin_create_order(
             payment_status=payload.payment_status,
             internal_notes=payload.internal_notes,
         )
+        if config and config.cutover:
+            order = await _load_admin_order(db, order.id, lock=True)
+            await accounting.update_order_sale(db, order, config, admin.id, None)
         await db.commit()
     except OrderReplayError as exc:
         await db.rollback()
@@ -558,7 +590,10 @@ async def admin_replace_order(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    config = await accounting.settings(db, lock=True)
     order = await _load_admin_order(db, order_id, lock=True)
+    previous_status = order.status
+    sale = await accounting.get_order_sale(db, order_id) if config and config.cutover else None
     _check_order_version(order, payload.version)
     if order.delivery_latitude is not None and (
         payload.delivery_zone_id is not None or payload.delivery_address != order.delivery_address
@@ -605,6 +640,13 @@ async def admin_replace_order(
     items_changed = requested_items is not None and (
         any(item.variant_id is None for item in order.items) or old_items != new_items
     )
+
+    if config and config.cutover and payload.payment_status != order.payment_status:
+        accounting.conflict("Modifiez les règlements depuis Comptabilité.")
+    if sale and (items_changed or order.delivery_zone_id != payload.delivery_zone_id) and (
+        config.paused or await accounting.order_is_frozen(db, sale)
+    ):
+        accounting.conflict("Le dossier financier existe. Corrigez ses montants depuis Comptabilité.")
 
     if items_changed and order.status != "pending":
         raise HTTPException(
@@ -708,6 +750,8 @@ async def admin_replace_order(
         order.status = payload.status
         order.payment_status = payload.payment_status
         order.version += 1
+        if config and config.cutover:
+            await accounting.update_order_sale(db, order, config, admin.id, previous_status)
         await db.commit()
     except PricingError as exc:
         await db.rollback()
@@ -734,7 +778,9 @@ async def admin_update_order_status(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    config = await accounting.settings(db, lock=True)
     order = await _load_admin_order(db, order_id, lock=True)
+    previous_status = order.status
     _check_order_version(order, payload.version)
     _validate_status_transition(order.status, payload.status)
 
@@ -746,6 +792,8 @@ async def admin_update_order_status(
     if payload.internal_notes is not None:
         order.internal_notes = payload.internal_notes
     order.version += 1
+    if config and config.cutover:
+        await accounting.update_order_sale(db, order, config, admin.id, previous_status)
 
     await db.commit()
     return {
@@ -761,7 +809,10 @@ async def admin_delete_order(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    config = await accounting.settings(db, lock=True)
     order = await _load_admin_order(db, order_id, lock=True)
+    if config and config.cutover and await accounting.get_order_sale(db, order_id):
+        accounting.conflict("Cette commande est liée à un dossier financier et doit être conservée.")
     if order.payment_status != "unpaid" or order.status not in {
         "pending", "cancelled", "refused"
     }:

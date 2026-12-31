@@ -1,5 +1,5 @@
 const DEFAULT_ADMIN = '/admin/dashboard';
-const ADMIN_PAGES = new Set(['/admin/dashboard', '/admin/produits', '/admin/commandes', '/admin/demandes', '/admin/livraison']);
+const ADMIN_PAGES = new Set(['/admin/dashboard', '/admin/produits', '/admin/commandes', '/admin/demandes', '/admin/livraison', '/admin/comptabilite']);
 
 export function adminDestination(value: string | null): string {
   if (!value || value.length > 2048 || /[\\\u0000-\u0020]/.test(value)) return DEFAULT_ADMIN;

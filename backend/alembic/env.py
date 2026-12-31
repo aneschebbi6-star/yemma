@@ -10,6 +10,7 @@ from alembic import context
 from app.core.config import get_settings
 from app.db.session import Base
 import app.models  # load models
+import app.models.accounting  # load accounting tables for autogeneration
 
 config = context.config
 

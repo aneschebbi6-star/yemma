@@ -86,3 +86,10 @@ html:has(.admin-dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .admin-shell[data-animate="true"] .admin-workspace, .admin-panel, dialog.admin-panel, .admin-dashboard-card { transition: none; }
 }
+
+.admin-workspace:has(.service-screen) { background: #fefbf5; }
+.service-screen h1 { font-family: var(--font-serif), Georgia, serif; font-size: clamp(1.625rem, 3vw, 2rem); letter-spacing: -.025em; color: #143c2c; }
+.service-screen :is(button, select, summary) { min-height: 44px; }
+.service-screen summary { align-content: center; }
+.service-screen :is(button, a, input, select, summary):focus-visible { outline: 2px solid #8c5f24; outline-offset: 2px; }
+.service-screen { font-variant-numeric: tabular-nums; }
